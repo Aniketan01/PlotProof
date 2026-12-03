@@ -24,9 +24,14 @@ import LandingPage from './components/LandingPage';
 import AuthPage from './components/AuthPage';
 import VerificationCenter from './components/VerificationCenter';
 import OfficerDashboard from './components/OfficerDashboard';
+import CertificateVerifyPage from './components/CertificateVerifyPage';
 import './App.css';
 
 export default function App() {
+  const initialCertParam = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('cert')
+    : null;
+  const [verifyCertId, setVerifyCertId] = useState(initialCertParam);
   const [currentUser, setCurrentUser] = useState(null);
   const [currentView, setCurrentView] = useState('home'); // 'home' | 'login' | 'signup' | 'portal'
   const [activeTab, setActiveTab] = useState('parcels'); // 'parcels' | 'transfer' | 'ledger' | 'locks'
@@ -161,6 +166,17 @@ export default function App() {
         }} 
       />
 
+      {/* PUBLIC QR CERTIFICATE VERIFICATION */}
+      {verifyCertId ? (
+        <CertificateVerifyPage
+          certId={verifyCertId}
+          onBack={() => {
+            setVerifyCertId(null);
+            window.history.replaceState({}, '', '/');
+          }}
+        />
+      ) : (
+      <>
       {/* VIEW 1: LANDING PAGE */}
       {currentView === 'home' && (
         <LandingPage setCurrentView={setCurrentView} />
@@ -611,6 +627,8 @@ export default function App() {
       </main>
     </div>
     )}
+      </>
+      )}
   </div>
   );
 }

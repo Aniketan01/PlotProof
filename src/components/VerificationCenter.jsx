@@ -303,14 +303,34 @@ export default function VerificationCenter({ currentUser, lands }) {
               </p>
             </div>
 
-            <button
-              onClick={handleRunVerify}
-              disabled={loading}
-              className="flex items-center gap-2 px-4 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold cursor-pointer"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              Run Cross-Check & Score
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={`/api/applications/${selectedApp.id}/report.pdf`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold"
+              >
+                Download Report (PDF)
+              </a>
+              {selectedApp.decision === 'Approved' && (
+                <a
+                  href={`/api/applications/${selectedApp.id}/certificate.pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold"
+                >
+                  Transfer Certificate (QR PDF)
+                </a>
+              )}
+              <button
+                onClick={handleRunVerify}
+                disabled={loading}
+                className="flex items-center gap-2 px-4 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+              >
+                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                Run Cross-Check & Score
+              </button>
+            </div>
           </div>
 
           {/* Application Timeline Tracker */}

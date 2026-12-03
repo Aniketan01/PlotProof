@@ -16,6 +16,9 @@ import { evaluateApplicationVerification } from './services/verificationEngine.j
 import { validateFileUpload, computeSha256, extractPdfMetadataHints } from './services/fileValidator.js';
 import { sendStatusNotification } from './services/notificationService.js';
 import { logAudit, queryAuditLogs } from './services/auditService.js';
+import { calculateKarnatakaStampDuty } from './services/stampDuty.js';
+import { generateVerificationReportPdf, generateTransferCertificatePdf } from './services/pdfService.js';
+import { getAnalyticsSummary } from './services/analyticsService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.resolve(__dirname, './uploads');
@@ -419,6 +422,77 @@ export function createApp(dbPath) {
 
   app.get('/api/notifications', (_req, res) => {
     res.json(db.prepare('SELECT * FROM notification_logs ORDER BY id DESC LIMIT 50').all());
+  });
+
+  // Phase 4: Downloadable PDF verification report
+  app.get('/api/applications/:id/report.pdf', async (req, res) => {
+    const appRow = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
+    if (!appRow) return res.status(404).json({ error: 'Application not found' });
+
+    const docs = db.prepare('SELECT * FROM application_documents WHERE application_id = ?').all(appRow.id).map((d) => ({
+      ...d,
+      extracted: JSON.parse(d.extracted_json || '{}')
+    }));
+    const enrichedApp = {
+      ...appRow,
+      doc_breakdown: JSON.parse(appRow.doc_breakdown_json || '{}'),
+      rejection_reasons: JSON.parse(appRow.rejection_reasons_json || '[]')
+    };
+
+    const pdfBuf = await generateVerificationReportPdf(enrichedApp, docs);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${appRow.id}-verification-report.pdf"`);
+    res.send(pdfBuf);
+  });
+
+  // Phase 4: Final Transfer Certificate PDF with QR code
+  app.get('/api/applications/:id/certificate.pdf', async (req, res) => {
+    const appRow = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
+    if (!appRow) return res.status(404).json({ error: 'Application not found' });
+    if (appRow.decision !== 'Approved') {
+      return res.status(400).json({ error: 'Certificate is only issued for Approved applications' });
+    }
+
+    let cert = db.prepare('SELECT * FROM certificates WHERE application_id = ?').get(appRow.id);
+    if (!cert) {
+      const land = db.prepare('SELECT * FROM lands WHERE id = ?').get(appRow.land_id);
+      const duty = calculateKarnatakaStampDuty({ priceInr: appRow.agreed_price_inr, areaSqft: land?.area_sqft || 0 });
+      const certId = `CERT-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+      const certHash = '0x' + crypto.createHash('sha256').update(`${certId}:${appRow.id}:${appRow.survey_number}`).digest('hex').slice(0, 40);
+
+      db.prepare(`
+        INSERT INTO certificates (
+          cert_id, application_id, survey_number, buyer_name, seller_name,
+          agreed_price_inr, stamp_duty_inr, registration_fee_inr, cert_hash
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(certId, appRow.id, appRow.survey_number, appRow.buyer_name, appRow.seller_name, appRow.agreed_price_inr, duty.totalStampDuty, duty.registrationFee, certHash);
+
+      cert = db.prepare('SELECT * FROM certificates WHERE cert_id = ?').get(certId);
+    }
+
+    const baseUrl = process.env.APP_BASE_URL || 'http://localhost:5173';
+    const verifyUrl = `${baseUrl}/?cert=${cert.cert_id}`;
+    const pdfBuf = await generateTransferCertificatePdf(cert, verifyUrl);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${cert.cert_id}.pdf"`);
+    res.send(pdfBuf);
+  });
+
+  // Phase 4: Public Certificate Verification endpoint
+  app.get('/api/verify-certificate/:certId', (req, res) => {
+    const cert = db.prepare('SELECT * FROM certificates WHERE cert_id = ?').get(req.params.certId);
+    if (!cert) return res.status(404).json({ valid: false, error: 'Certificate not found' });
+    res.json({ valid: true, certificate: cert });
+  });
+
+  // Phase 4: Admin Analytics Summary
+  app.get('/api/analytics', (_req, res) => {
+    res.json(getAnalyticsSummary(db));
+  });
+
+  // Phase 4: Karnataka Stamp Duty Calculator
+  app.post('/api/stamp-duty/calculate', (req, res) => {
+    res.json(calculateKarnatakaStampDuty(req.body || {}));
   });
 
   return app;

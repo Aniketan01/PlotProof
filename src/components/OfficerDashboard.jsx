@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, XCircle, MessageSquare, FilePlus2, History, Eye } from 'lucide-react';
+import { CheckCircle2, XCircle, MessageSquare, FilePlus2, History, Eye, BarChart3 } from 'lucide-react';
+import AnalyticsDashboard from './AnalyticsDashboard';
 
 const DOC_TYPES = [
   'buyer_id', 'seller_id', 'sale_deed', 'ec', 'tax_receipt', 'khata_rtc', 'sale_agreement'
@@ -124,10 +125,20 @@ export default function OfficerDashboard({ currentUser }) {
           >
             <History size={14} /> Audit Log Viewer
           </button>
+          <button
+            onClick={() => setActiveSubTab('analytics')}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer ${
+              activeSubTab === 'analytics' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'
+            }`}
+          >
+            <BarChart3 size={14} /> Analytics & Stamp Duty
+          </button>
         </div>
       </div>
 
-      {activeSubTab === 'audit' ? (
+      {activeSubTab === 'analytics' ? (
+        <AnalyticsDashboard />
+      ) : activeSubTab === 'audit' ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <input

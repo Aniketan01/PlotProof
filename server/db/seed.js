@@ -197,4 +197,17 @@ export function seedDatabase(db) {
     );
     db.prepare("UPDATE applications SET seller_consent = 1 WHERE id IN ('APP-2026-001', 'APP-2026-003')").run();
   }
+
+  const certCount = db.prepare('SELECT COUNT(*) as cnt FROM certificates').get().cnt;
+  if (certCount === 0) {
+    db.prepare(`
+      INSERT INTO certificates (
+        cert_id, application_id, survey_number, buyer_name, seller_name,
+        agreed_price_inr, stamp_duty_inr, registration_fee_inr, cert_hash
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'CERT-2026-001', 'APP-2026-001', 'SY-452/3A', 'Anand Verma', 'Arun Kumar Sharma',
+      12000000, 660000, 120000, '0x94a7c2e1f8b304d5a6c7e8f90123456789abcdef'
+    );
+  }
 }
