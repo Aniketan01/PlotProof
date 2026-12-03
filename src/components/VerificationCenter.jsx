@@ -30,6 +30,7 @@ export default function VerificationCenter({ currentUser, lands }) {
   const [loading, setLoading] = useState(false);
   const [sellerOtpInput, setSellerOtpInput] = useState('');
   const [demoSellerOtp, setDemoSellerOtp] = useState(null);
+  const [onlyFailedDocs, setOnlyFailedDocs] = useState(false);
 
   // New application modal/form state
   const [showNewForm, setShowNewForm] = useState(false);
@@ -312,6 +313,33 @@ export default function VerificationCenter({ currentUser, lands }) {
             </button>
           </div>
 
+          {/* Application Timeline Tracker */}
+          {selectedApp.timeline?.length > 0 && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">Application Progress Timeline</div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {selectedApp.timeline.map((t, idx) => (
+                  <div key={idx} className={`p-2.5 rounded-lg border text-xs ${
+                    t.done ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-white border-slate-200 text-slate-400'
+                  }`}>
+                    <div className="font-bold flex items-center gap-1.5">
+                      <span>{t.done ? '✓' : `${idx + 1}.`}</span>
+                      <span>{t.step}</span>
+                    </div>
+                    <div className="text-[10px] mt-0.5 font-mono">{t.at || 'Pending'}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Requested Documents Banner */}
+          {selectedApp.requested_docs?.length > 0 && (
+            <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-xs text-amber-900">
+              <b>Officer Requested Re-upload:</b> {selectedApp.requested_docs.join(', ')}
+            </div>
+          )}
+
           {/* Seller OTP Consent Gate */}
           <div className={`p-4 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-3 ${
             selectedApp.seller_consent
@@ -403,12 +431,27 @@ export default function VerificationCenter({ currentUser, lands }) {
 
           {/* Per-Document Confidence Breakdown & Upload Slots */}
           <div>
-            <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
-              <ShieldCheck size={16} className="text-emerald-700" />
-              Per-Document Confidence Breakdown (7 Statutory Documents)
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <ShieldCheck size={16} className="text-emerald-700" />
+                Per-Document Confidence Breakdown (7 Statutory Documents)
+              </h4>
+              <button
+                type="button"
+                onClick={() => setOnlyFailedDocs(!onlyFailedDocs)}
+                className={`text-xs font-bold px-3 py-1 rounded-lg border cursor-pointer ${
+                  onlyFailedDocs ? 'bg-rose-700 text-white border-rose-700' : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                {onlyFailedDocs ? 'Showing Failed/Missing Only' : 'Filter Failed / Missing Only'}
+              </button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {DOC_SLOTS.map((slot) => {
+              {DOC_SLOTS.filter((slot) => {
+                if (!onlyFailedDocs) return true;
+                const st = selectedApp.doc_breakdown?.[slot.key]?.status || 'Missing';
+                return st !== 'Verified';
+              }).map((slot) => {
                 const breakdown = selectedApp.doc_breakdown?.[slot.key] || { score: 0, status: 'Missing' };
                 const uploadedDoc = selectedApp.documents?.find((d) => d.doc_type === slot.key);
                 const score = breakdown.score ?? 0;
@@ -461,6 +504,22 @@ export default function VerificationCenter({ currentUser, lands }) {
               })}
             </div>
           </div>
+
+          {/* Officer & Buyer Comments */}
+          {selectedApp.comments?.length > 0 && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Officer Notes & Comments</div>
+              {selectedApp.comments.map((c) => (
+                <div key={c.id} className="text-xs bg-white border border-slate-200 rounded-lg p-2.5">
+                  <div className="flex justify-between font-bold text-slate-800">
+                    <span>{c.author_name} ({c.author_role})</span>
+                    <span className="font-mono text-[10px] text-slate-400">{c.created_at}</span>
+                  </div>
+                  <p className="text-slate-700 mt-1">{c.comment}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </section>

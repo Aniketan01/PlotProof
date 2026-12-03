@@ -14,6 +14,8 @@ import { runOcrOnFile } from './services/ocrService.js';
 import { extractFieldsFromText } from './services/dataExtractor.js';
 import { evaluateApplicationVerification } from './services/verificationEngine.js';
 import { validateFileUpload, computeSha256, extractPdfMetadataHints } from './services/fileValidator.js';
+import { sendStatusNotification } from './services/notificationService.js';
+import { logAudit, queryAuditLogs } from './services/auditService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.resolve(__dirname, './uploads');
@@ -53,12 +55,15 @@ export function createApp(dbPath) {
   app.get('/api/applications', (_req, res) => {
     const apps = db.prepare('SELECT * FROM applications ORDER BY created_at DESC').all();
     const docsStmt = db.prepare('SELECT * FROM application_documents WHERE application_id = ?');
+    const commentsStmt = db.prepare('SELECT * FROM application_comments WHERE application_id = ? ORDER BY id ASC');
     const enriched = apps.map((a) => ({
       ...a,
       rejection_reasons: JSON.parse(a.rejection_reasons_json || '[]'),
       doc_breakdown: JSON.parse(a.doc_breakdown_json || '{}'),
       timeline: JSON.parse(a.timeline_json || '[]'),
       risk_signals: JSON.parse(a.risk_signals_json || '[]'),
+      requested_docs: JSON.parse(a.requested_docs_json || '[]'),
+      comments: commentsStmt.all(a.id),
       documents: docsStmt.all(a.id).map((d) => ({
         ...d,
         extracted: JSON.parse(d.extracted_json || '{}'),
@@ -235,7 +240,7 @@ export function createApp(dbPath) {
   });
 
   // Run verification engine on an application
-  app.post('/api/applications/:id/verify', (req, res) => {
+  app.post('/api/applications/:id/verify', async (req, res) => {
     const appId = req.params.id;
     const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
     if (!application) return res.status(404).json({ error: 'Application not found' });
@@ -271,13 +276,29 @@ export function createApp(dbPath) {
       JSON.stringify(timeline), appId
     );
 
+    logAudit(db, {
+      actorName: req.body?.actorName || application.buyer_name,
+      actorRole: 'buyer',
+      action: 'VERIFY_APPLICATION',
+      targetId: appId,
+      details: `Score: ${result.overallScore}%, Decision: ${result.decision}, Risk: ${result.riskLevel}`,
+      ip: req.ip
+    });
+
+    await sendStatusNotification(db, {
+      applicationId: appId,
+      recipientEmail: application.buyer_email,
+      subject: `PlotProof Update: ${appId} is ${result.decision}`,
+      body: `Application ${appId} (${application.survey_number}) verification completed. Score: ${result.overallScore}%, Status: ${result.decision}.`
+    });
+
     res.json({ id: appId, ...result, timeline });
   });
 
   // Officer manual decision
-  app.post('/api/applications/:id/decision', (req, res) => {
+  app.post('/api/applications/:id/decision', async (req, res) => {
     const appId = req.params.id;
-    const { decision, reason } = req.body;
+    const { decision, reason, officerName = 'Sub-Registrar Officer' } = req.body;
     if (!['Approved', 'Rejected', 'Needs Review'].includes(decision)) {
       return res.status(400).json({ error: 'Invalid decision' });
     }
@@ -287,13 +308,117 @@ export function createApp(dbPath) {
     const reasons = JSON.parse(application.rejection_reasons_json || '[]');
     if (reason) reasons.push(reason);
 
+    const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const timeline = JSON.parse(application.timeline_json || '[]');
+    if (timeline.length >= 5) {
+      timeline[3] = { step: 'Officer review', done: true, at: nowStr };
+      timeline[4] = { step: decision === 'Rejected' ? 'Rejected' : 'Approved', done: decision !== 'Needs Review', at: decision !== 'Needs Review' ? nowStr : null };
+    }
+
     db.prepare(`
       UPDATE applications
-      SET status = ?, decision = ?, rejection_reasons_json = ?, updated_at = datetime('now')
+      SET status = ?, decision = ?, rejection_reasons_json = ?, timeline_json = ?, updated_at = datetime('now')
       WHERE id = ?
-    `).run(decision, decision, JSON.stringify(reasons), appId);
+    `).run(decision, decision, JSON.stringify(reasons), JSON.stringify(timeline), appId);
 
-    res.json({ id: appId, decision, reasons });
+    logAudit(db, {
+      actorName: officerName,
+      actorRole: 'officer',
+      action: `OFFICER_${decision.toUpperCase().replace(' ', '_')}`,
+      targetId: appId,
+      details: reason || `Decision set to ${decision}`,
+      ip: req.ip
+    });
+
+    await sendStatusNotification(db, {
+      applicationId: appId,
+      recipientEmail: application.buyer_email,
+      subject: `PlotProof Officer Decision: ${appId} ${decision}`,
+      body: `Officer ${officerName} marked ${appId} as ${decision}. ${reason || ''}`
+    });
+
+    res.json({ id: appId, decision, reasons, timeline });
+  });
+
+  // Officer comments
+  app.post('/api/applications/:id/comments', (req, res) => {
+    const appId = req.params.id;
+    const { authorName = 'Sub-Registrar Officer', authorRole = 'officer', comment } = req.body;
+    if (!comment || !comment.trim()) return res.status(400).json({ error: 'Comment is required' });
+
+    db.prepare(`
+      INSERT INTO application_comments (application_id, author_name, author_role, comment)
+      VALUES (?, ?, ?, ?)
+    `).run(appId, authorName, authorRole, comment.trim());
+
+    logAudit(db, {
+      actorName: authorName,
+      actorRole: authorRole,
+      action: 'ADD_COMMENT',
+      targetId: appId,
+      details: comment.trim().slice(0, 120),
+      ip: req.ip
+    });
+
+    res.status(201).json({ ok: true });
+  });
+
+  // Officer request more documents
+  app.post('/api/applications/:id/request-documents', async (req, res) => {
+    const appId = req.params.id;
+    const { requestedDocs = [], note = '', officerName = 'Sub-Registrar Officer' } = req.body;
+    const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
+    if (!application) return res.status(404).json({ error: 'Application not found' });
+
+    db.prepare(`
+      UPDATE applications
+      SET status = 'More Documents Requested', requested_docs_json = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(JSON.stringify(requestedDocs), appId);
+
+    if (note) {
+      db.prepare(`
+        INSERT INTO application_comments (application_id, author_name, author_role, comment)
+        VALUES (?, ?, 'officer', ?)
+      `).run(appId, officerName, `Requested documents (${requestedDocs.join(', ')}): ${note}`);
+    }
+
+    logAudit(db, {
+      actorName: officerName,
+      actorRole: 'officer',
+      action: 'REQUEST_MORE_DOCUMENTS',
+      targetId: appId,
+      details: `Docs: ${requestedDocs.join(', ')}`,
+      ip: req.ip
+    });
+
+    await sendStatusNotification(db, {
+      applicationId: appId,
+      recipientEmail: application.buyer_email,
+      subject: `PlotProof: Additional Documents Requested for ${appId}`,
+      body: `Please re-upload: ${requestedDocs.join(', ')}. ${note}`
+    });
+
+    res.json({ ok: true, requestedDocs });
+  });
+
+  // Serve uploaded document for side-by-side officer viewer
+  app.get('/api/documents/:docId/file', (req, res) => {
+    const doc = db.prepare('SELECT * FROM application_documents WHERE id = ?').get(req.params.docId);
+    if (!doc || !doc.file_path || !fs.existsSync(doc.file_path)) {
+      return res.status(404).json({ error: 'Document file not found' });
+    }
+    res.sendFile(path.resolve(doc.file_path));
+  });
+
+  // Audit logs viewer API
+  app.get('/api/audit-logs', (req, res) => {
+    const { user, action, from, to } = req.query;
+    res.json(queryAuditLogs(db, { user, action, from, to }));
+  });
+
+  app.get('/api/notifications', (_req, res) => {
+    res.json(db.prepare('SELECT * FROM notification_logs ORDER BY id DESC LIMIT 50').all());
   });
 
   return app;

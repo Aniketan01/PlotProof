@@ -606,7 +606,7 @@ export default function App() {
 
         {/* TAB 5: OFFICER REVIEW DESK */}
         {activeTab === 'officer' && currentUser?.role === 'officer' && (
-          <OfficerDashboard />
+          <OfficerDashboard currentUser={currentUser} />
         )}
       </main>
     </div>
