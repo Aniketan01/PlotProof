@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2, XCircle, MessageSquare, FilePlus2, History, Eye, BarChart3 } from 'lucide-react';
 import AnalyticsDashboard from './AnalyticsDashboard';
 
@@ -7,7 +8,9 @@ const DOC_TYPES = [
 ];
 
 export default function OfficerDashboard({ currentUser }) {
+  const { t } = useTranslation();
   const [applications, setApplications] = useState([]);
+  const [apiError, setApiError] = useState(null);
   const [selected, setSelected] = useState(null);
   const [activeSubTab, setActiveSubTab] = useState('review'); // 'review' | 'audit'
   const [selectedDocId, setSelectedDocId] = useState(null);
@@ -24,16 +27,23 @@ export default function OfficerDashboard({ currentUser }) {
   const [auditFrom, setAuditFrom] = useState('');
 
   const loadApps = async () => {
-    const res = await fetch('/api/applications');
-    if (res.ok) {
-      const data = await res.json();
-      setApplications(data);
-      if (selected) {
-        const updated = data.find((a) => a.id === selected.id);
-        if (updated) setSelected(updated);
-      } else if (data.length > 0) {
-        setSelected(data[0]);
+    setApiError(null);
+    try {
+      const res = await fetch('/api/applications');
+      if (res.ok) {
+        const data = await res.json();
+        setApplications(data);
+        if (selected) {
+          const updated = data.find((a) => a.id === selected.id);
+          if (updated) setSelected(updated);
+        } else if (data.length > 0) {
+          setSelected(data[0]);
+        }
+      } else {
+        setApiError(`API error (${res.status}). Start backend via npm run dev.`);
       }
+    } catch {
+      setApiError('Cannot reach backend API (port 5000). Run: npm run dev');
     }
   };
 
@@ -102,9 +112,9 @@ export default function OfficerDashboard({ currentUser }) {
     <section className="section space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Sub-Registrar Officer Review Desk</h2>
+          <h2 className="text-2xl font-bold text-slate-900">{t('officerDeskTitle')}</h2>
           <p className="text-sm text-slate-500">
-            Side-by-side document inspection, comments, document requests, and filterable audit logs.
+            {t('officerDeskDesc')}
           </p>
         </div>
 
@@ -115,7 +125,7 @@ export default function OfficerDashboard({ currentUser }) {
               activeSubTab === 'review' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'
             }`}
           >
-            Application Review
+            {t('tabReview')}
           </button>
           <button
             onClick={() => { setActiveSubTab('audit'); loadAuditLogs(); }}
@@ -123,7 +133,7 @@ export default function OfficerDashboard({ currentUser }) {
               activeSubTab === 'audit' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'
             }`}
           >
-            <History size={14} /> Audit Log Viewer
+            <History size={14} /> {t('tabAudit')}
           </button>
           <button
             onClick={() => setActiveSubTab('analytics')}
@@ -131,10 +141,16 @@ export default function OfficerDashboard({ currentUser }) {
               activeSubTab === 'analytics' ? 'bg-emerald-800 text-white' : 'bg-white border border-slate-200 text-slate-700'
             }`}
           >
-            <BarChart3 size={14} /> Analytics & Stamp Duty
+            <BarChart3 size={14} /> {t('tabAnalytics')}
           </button>
         </div>
       </div>
+
+      {apiError && (
+        <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-4 text-xs font-semibold">
+          ⚠ {apiError}
+        </div>
+      )}
 
       {activeSubTab === 'analytics' ? (
         <AnalyticsDashboard />

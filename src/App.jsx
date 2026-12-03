@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   Building2, 
   ArrowRightLeft, 
@@ -28,6 +29,7 @@ import CertificateVerifyPage from './components/CertificateVerifyPage';
 import './App.css';
 
 export default function App() {
+  const { t } = useTranslation();
   const initialCertParam = typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search).get('cert')
     : null;
@@ -179,7 +181,14 @@ export default function App() {
       <>
       {/* VIEW 1: LANDING PAGE */}
       {currentView === 'home' && (
-        <LandingPage setCurrentView={setCurrentView} />
+        <LandingPage
+          setCurrentView={setCurrentView}
+          currentUser={currentUser}
+          onOpenTab={(tab) => {
+            setActiveTab(tab);
+            setCurrentView('portal');
+          }}
+        />
       )}
 
       {/* VIEW 2: LOGIN PAGE (PC DESKTOP SPHERICAL) */}
@@ -245,7 +254,7 @@ export default function App() {
                 }`}
                 onClick={() => setActiveTab('parcels')}
               >
-                <MapPin size={15} /> Land Parcels ({lands.length})
+                <MapPin size={15} /> {t('landParcels')} ({lands.length})
               </button>
               <button 
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
@@ -262,7 +271,7 @@ export default function App() {
                   }
                 }}
               >
-                <ArrowRightLeft size={15} /> Initiate Transfer
+                <ArrowRightLeft size={15} /> {t('initiateTransfer')}
               </button>
               <button 
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
@@ -272,7 +281,7 @@ export default function App() {
                 }`}
                 onClick={() => setActiveTab('ledger')}
               >
-                <History size={15} /> Audit Ledger ({transfers.length})
+                <History size={15} /> {t('auditLedger')} ({transfers.length})
               </button>
               <button 
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
@@ -282,7 +291,7 @@ export default function App() {
                 }`}
                 onClick={() => setActiveTab('verification')}
               >
-                <ShieldCheck size={15} /> Verification & Status
+                <ShieldCheck size={15} /> {t('verificationStatus')}
               </button>
               {currentUser?.role === 'officer' && (
                 <button 
@@ -293,7 +302,7 @@ export default function App() {
                   }`}
                   onClick={() => setActiveTab('officer')}
                 >
-                  <Scale size={15} /> Officer Desk
+                  <Scale size={15} /> {t('officerDesk')}
                 </button>
               )}
             </nav>
@@ -305,8 +314,8 @@ export default function App() {
           <section className="section">
             <div className="section-header">
               <div>
-                <h2>Registered Land Parcels</h2>
-                <p>View verified cadastral records, title deeds, and current ownership status.</p>
+                <h2>{t('parcelsHeading')}</h2>
+                <p>{t('parcelsSubheading')}</p>
               </div>
               <div className="filter-controls">
                 <div className="search-box">
@@ -391,7 +400,7 @@ export default function App() {
           <section className="section form-section">
             <div className="section-header">
               <div>
-                <h2>Deed Ownership Transfer Execution</h2>
+                <h2>{t('transferHeading')}</h2>
                 <p>Transfer real estate title deed with legal statutory compliance and immutable record generation.</p>
               </div>
             </div>
@@ -565,7 +574,7 @@ export default function App() {
           <section className="section">
             <div className="section-header">
               <div>
-                <h2>Immutable Land Transfer Ledger</h2>
+                <h2>{t('ledgerHeading')}</h2>
                 <p>Auditable historical records of completed and pending deed transfers.</p>
               </div>
             </div>

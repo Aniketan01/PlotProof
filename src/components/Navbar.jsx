@@ -32,7 +32,7 @@ export default function Navbar({ currentView, setCurrentView, currentUser, onLog
             <div className="flex items-center gap-2">
               <span className="text-xl font-extrabold text-slate-900 tracking-tight">PlotProof</span>
               <span className="hidden sm:inline text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded uppercase">
-                Gov Portal
+                {t('govPortal')}
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-slate-500">{t('brandSubtitle')}</p>
@@ -87,7 +87,6 @@ export default function Navbar({ currentView, setCurrentView, currentUser, onLog
             >
               <option value="en">EN</option>
               <option value="kn">ಕನ್ನಡ</option>
-              <option value="hi">हिन्दी</option>
             </select>
           </div>
 
@@ -165,7 +164,6 @@ export default function Navbar({ currentView, setCurrentView, currentUser, onLog
             <select value={i18n.language} onChange={(e) => handleLangChange(e.target.value)} className="border rounded px-2 py-1">
               <option value="en">EN</option>
               <option value="kn">ಕನ್ನಡ</option>
-              <option value="hi">हिन्दी</option>
             </select>
           </div>
           {!currentUser ? (

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Upload,
   CheckCircle2,
@@ -22,7 +23,9 @@ const DOC_SLOTS = [
 ];
 
 export default function VerificationCenter({ currentUser, lands }) {
+  const { t } = useTranslation();
   const [applications, setApplications] = useState([]);
+  const [apiError, setApiError] = useState(null);
   const [selectedAppId, setSelectedAppId] = useState('');
   const [ocrLang, setOcrLang] = useState('auto');
   const [uploadingSlot, setUploadingSlot] = useState(null);
@@ -41,6 +44,7 @@ export default function VerificationCenter({ currentUser, lands }) {
 
   const fetchApplications = async () => {
     setLoading(true);
+    setApiError(null);
     try {
       const res = await fetch('/api/applications');
       if (res.ok) {
@@ -49,9 +53,11 @@ export default function VerificationCenter({ currentUser, lands }) {
         if (!selectedAppId && data.length > 0) {
           setSelectedAppId(data[0].id);
         }
+      } else {
+        setApiError(`API error (${res.status}). Make sure backend server is running via npm run dev.`);
       }
     } catch {
-      // ignore when API offline
+      setApiError('Cannot reach backend API (port 5000). Start both servers using: npm run dev');
     } finally {
       setLoading(false);
     }
@@ -173,25 +179,24 @@ export default function VerificationCenter({ currentUser, lands }) {
     <section className="section space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Document Verification & Confidence Center</h2>
+          <h2 className="text-2xl font-bold text-slate-900">{t('verifTitle')}</h2>
           <p className="text-sm text-slate-500">
-            Upload statutory documents, run multi-language OCR (English / Kannada / Hindi), check image quality, and view fuzzy-match confidence scores.
+            {t('verifDesc')}
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs">
             <Languages size={15} className="text-emerald-700" />
-            <span className="font-semibold text-slate-700">OCR Lang:</span>
+            <span className="font-semibold text-slate-700">{t('ocrLangLabel')}</span>
             <select
               value={ocrLang}
               onChange={(e) => setOcrLang(e.target.value)}
               className="outline-none bg-transparent font-medium text-slate-900 cursor-pointer"
             >
-              <option value="auto">Auto (Eng + Kan + Hin)</option>
+              <option value="auto">Auto (Eng + Kan)</option>
               <option value="eng">English (eng)</option>
               <option value="kan">Kannada (kan)</option>
-              <option value="hin">Hindi (hin)</option>
             </select>
           </div>
 
@@ -199,10 +204,16 @@ export default function VerificationCenter({ currentUser, lands }) {
             onClick={() => setShowNewForm(!showNewForm)}
             className="flex items-center gap-1.5 px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-bold cursor-pointer"
           >
-            <Plus size={15} /> New Application
+            <Plus size={15} /> {t('newAppBtn')}
           </button>
         </div>
       </div>
+
+      {apiError && (
+        <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-4 text-xs font-semibold">
+          ⚠ {apiError}
+        </div>
+      )}
 
       {showNewForm && (
         <form onSubmit={handleCreateApplication} className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">

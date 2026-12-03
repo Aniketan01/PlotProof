@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   Building2, 
   ShieldCheck, 
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export default function AuthPage({ initialMode = 'login', onLoginSuccess, setCurrentView }) {
+  const { t } = useTranslation();
   const [mode, setMode] = useState(initialMode); // 'login' | 'signup'
   const [role, setRole] = useState('buyer'); // 'buyer' | 'seller' | 'officer'
   const [loginMethod, setLoginMethod] = useState('password'); // 'password' | 'otp'
@@ -176,10 +178,10 @@ export default function AuthPage({ initialMode = 'login', onLoginSuccess, setCur
             </div>
 
             <h3 className="text-2xl lg:text-3xl font-extrabold text-white leading-tight">
-              Land Title Verification & Transfer Authority
+              {t('authTitleLeft')}
             </h3>
             <p className="text-sm text-emerald-200/80 mt-3 leading-relaxed">
-              Official digital conveyance gateway under the Karnataka Land Revenue Act. Fully synchronized with Bhoomi & Kaveri databases.
+              {t('authDescLeft')}
             </p>
 
             {/* Checklist */}
@@ -286,7 +288,7 @@ export default function AuthPage({ initialMode = 'login', onLoginSuccess, setCur
           {/* Form Header */}
           <div className="mb-6">
             <h2 className="text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight">
-              {mode === 'signup' ? 'Create Citizen Account' : 'Sign in to Portal'}
+              {mode === 'signup' ? t('createAccount') : t('signInPortal')}
             </h2>
             <p className="text-sm text-slate-500 mt-1.5">
               {mode === 'signup' 
