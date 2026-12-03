@@ -22,6 +22,8 @@ import { INITIAL_LANDS, INITIAL_TRANSFERS } from './data/mockLandData';
 import Navbar from './components/Navbar';
 import LandingPage from './components/LandingPage';
 import AuthPage from './components/AuthPage';
+import VerificationCenter from './components/VerificationCenter';
+import OfficerDashboard from './components/OfficerDashboard';
 import './App.css';
 
 export default function App() {
@@ -256,6 +258,28 @@ export default function App() {
               >
                 <History size={15} /> Audit Ledger ({transfers.length})
               </button>
+              <button 
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  activeTab === 'verification' 
+                    ? 'bg-emerald-800 text-white shadow-xs' 
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+                onClick={() => setActiveTab('verification')}
+              >
+                <ShieldCheck size={15} /> Verification & Status
+              </button>
+              {currentUser?.role === 'officer' && (
+                <button 
+                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    activeTab === 'officer' 
+                      ? 'bg-amber-700 text-white shadow-xs' 
+                      : 'text-amber-800 hover:bg-amber-50'
+                  }`}
+                  onClick={() => setActiveTab('officer')}
+                >
+                  <Scale size={15} /> Officer Desk
+                </button>
+              )}
             </nav>
           </div>
 
@@ -574,6 +598,15 @@ export default function App() {
               </table>
             </div>
           </section>
+        )}
+        {/* TAB 4: VERIFICATION & CONFIDENCE CENTER */}
+        {activeTab === 'verification' && (
+          <VerificationCenter currentUser={currentUser} lands={lands} />
+        )}
+
+        {/* TAB 5: OFFICER REVIEW DESK */}
+        {activeTab === 'officer' && currentUser?.role === 'officer' && (
+          <OfficerDashboard />
         )}
       </main>
     </div>

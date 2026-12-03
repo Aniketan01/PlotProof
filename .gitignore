@@ -31,3 +31,10 @@ dist-ssr
 # Documents & Data Folders
 pdf,excel/
 
+# Env & Local DB / Uploads
+.env
+server/data/*.db
+server/data/*.db-*
+server/uploads/*
+!server/uploads/.gitkeep
+
