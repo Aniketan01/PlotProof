@@ -93,12 +93,13 @@ describe('Phase 1 — Confidence Score & Per-Document Breakdown', () => {
   const app = { buyer_name: 'Anand Verma', seller_name: 'Arun Kumar Sharma' };
 
   it('scores >= 80 and approves when all 7 documents match', () => {
+    const todayIso = new Date().toISOString().slice(0, 10);
     const docs = [
       { doc_type: 'buyer_id', extracted_json: { ownerName: 'Anand Verma' }, quality_json: { ok: true, warnings: [] }, confidence_score: 90 },
       { doc_type: 'seller_id', extracted_json: { ownerName: 'Arun Kumar Sharma' }, quality_json: { ok: true, warnings: [] }, confidence_score: 90 },
       { doc_type: 'sale_deed', extracted_json: { ownerName: 'Arun Kumar Sharma', surveyNumber: 'SY-452/3A' }, quality_json: { ok: true, warnings: [] }, confidence_score: 92 },
-      { doc_type: 'ec', extracted_json: { surveyNumber: 'SY-452/3A' }, quality_json: { ok: true, warnings: [] }, confidence_score: 90 },
-      { doc_type: 'tax_receipt', extracted_json: { ownerName: 'Arun Kumar Sharma', surveyNumber: 'SY-452/3A' }, quality_json: { ok: true, warnings: [] }, confidence_score: 88 },
+      { doc_type: 'ec', extracted_json: { surveyNumber: 'SY-452/3A', dates: [todayIso] }, quality_json: { ok: true, warnings: [] }, confidence_score: 90 },
+      { doc_type: 'tax_receipt', extracted_json: { ownerName: 'Arun Kumar Sharma', surveyNumber: 'SY-452/3A', dates: [todayIso] }, quality_json: { ok: true, warnings: [] }, confidence_score: 88 },
       { doc_type: 'khata_rtc', extracted_json: { ownerName: 'Arun Kumar Sharma', surveyNumber: 'SY-452/3A' }, quality_json: { ok: true, warnings: [] }, confidence_score: 90 },
       { doc_type: 'sale_agreement', extracted_json: { ownerName: 'Arun Kumar Sharma' }, quality_json: { ok: true, warnings: [] }, confidence_score: 89 }
     ];

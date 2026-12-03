@@ -195,5 +195,6 @@ export function seedDatabase(db) {
         { step: 'Rejected', done: true, at: '2026-12-02 16:05' }
       ])
     );
+    db.prepare("UPDATE applications SET seller_consent = 1 WHERE id IN ('APP-2026-001', 'APP-2026-003')").run();
   }
 }

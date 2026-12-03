@@ -28,6 +28,8 @@ export default function VerificationCenter({ currentUser, lands }) {
   const [uploadingSlot, setUploadingSlot] = useState(null);
   const [uploadAlert, setUploadAlert] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [sellerOtpInput, setSellerOtpInput] = useState('');
+  const [demoSellerOtp, setDemoSellerOtp] = useState(null);
 
   // New application modal/form state
   const [showNewForm, setShowNewForm] = useState(false);
@@ -118,9 +120,40 @@ export default function VerificationCenter({ currentUser, lands }) {
   const handleRunVerify = async () => {
     if (!selectedApp) return;
     setLoading(true);
-    await fetch(`/api/applications/${selectedApp.id}/verify`, { method: 'POST' });
+    const res = await fetch(`/api/applications/${selectedApp.id}/verify`, { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json();
+      setUploadAlert({ error: err.error || 'Verification blocked' });
+    }
     await fetchApplications();
     setLoading(false);
+  };
+
+  const handleSendSellerOtp = async () => {
+    if (!selectedApp) return;
+    const res = await fetch(`/api/applications/${selectedApp.id}/seller-otp`, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok) {
+      setDemoSellerOtp(data.demoOtp);
+      setSellerOtpInput('');
+    }
+  };
+
+  const handleConfirmSellerConsent = async () => {
+    if (!selectedApp) return;
+    const res = await fetch(`/api/applications/${selectedApp.id}/seller-consent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ otp: sellerOtpInput })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setDemoSellerOtp(null);
+      setSellerOtpInput('');
+      await fetchApplications();
+    } else {
+      setUploadAlert({ error: data.error });
+    }
   };
 
   const scoreColor = (score) => {
@@ -249,10 +282,19 @@ export default function VerificationCenter({ currentUser, lands }) {
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <h3 className="text-xl font-extrabold text-slate-900">{selectedApp.id} — {selectedApp.survey_number}</h3>
                 <span className={`text-xs font-bold px-3 py-1 rounded-full border ${scoreColor(selectedApp.confidence_score)}`}>
                   Confidence Score: {selectedApp.confidence_score}% ({selectedApp.decision})
+                </span>
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                  selectedApp.risk_level === 'High'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : selectedApp.risk_level === 'Medium'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                }`}>
+                  Fraud Risk: {selectedApp.risk_level} ({selectedApp.risk_score || 0}/100)
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1">
@@ -268,6 +310,57 @@ export default function VerificationCenter({ currentUser, lands }) {
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               Run Cross-Check & Score
             </button>
+          </div>
+
+          {/* Seller OTP Consent Gate */}
+          <div className={`p-4 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-3 ${
+            selectedApp.seller_consent
+              ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900'
+              : 'bg-amber-50 border-amber-300 text-amber-900'
+          }`}>
+            <div>
+              <b>Seller Consent Status:</b>{' '}
+              {selectedApp.seller_consent
+                ? `Confirmed by ${selectedApp.seller_name} via OTP`
+                : `Pending OTP confirmation from ${selectedApp.seller_name} (required before verification)`}
+            </div>
+            {!selectedApp.seller_consent && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSendSellerOtp}
+                  className="px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-bold cursor-pointer"
+                >
+                  Send Seller OTP
+                </button>
+                {demoSellerOtp && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSellerOtpInput(demoSellerOtp)}
+                      className="underline font-mono font-bold text-amber-950 cursor-pointer"
+                    >
+                      Demo OTP: {demoSellerOtp}
+                    </button>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      placeholder="Enter OTP"
+                      value={sellerOtpInput}
+                      onChange={(e) => setSellerOtpInput(e.target.value)}
+                      className="w-24 px-2 py-1 border border-amber-400 rounded bg-white font-mono text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleConfirmSellerConsent}
+                      className="px-3 py-1.5 bg-emerald-800 text-white rounded-lg font-bold cursor-pointer"
+                    >
+                      Confirm Sale
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Image Quality / Extraction Alert */}
@@ -338,17 +431,26 @@ export default function VerificationCenter({ currentUser, lands }) {
                     )}
 
                     {uploadedDoc && (
-                      <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg p-2 font-mono truncate">
-                        File: {uploadedDoc.file_name} ({uploadedDoc.ocr_lang})
+                      <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg p-2 font-mono space-y-0.5">
+                        <div className="truncate">File: {uploadedDoc.file_name} ({uploadedDoc.ocr_lang})</div>
+                        {uploadedDoc.sha256_hash && (
+                          <div className="truncate text-[10px] text-slate-400">SHA-256: {uploadedDoc.sha256_hash.slice(0, 20)}...</div>
+                        )}
+                        {uploadedDoc.duplicate_hash_flag ? (
+                          <div className="text-rose-700 font-bold">⚠ Duplicate file hash detected!</div>
+                        ) : null}
+                        {uploadedDoc.tamper_hints?.map((h, i) => (
+                          <div key={i} className="text-amber-700 font-bold">⚠ {h}</div>
+                        ))}
                       </div>
                     )}
 
                     <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 cursor-pointer">
                       <Upload size={13} />
-                      <span>{uploadingSlot === slot.key ? 'Running Quality Check & OCR...' : uploadedDoc ? 'Re-upload Document' : 'Upload Document (Image/PDF/TXT)'}</span>
+                      <span>{uploadingSlot === slot.key ? 'Running Quality Check & OCR...' : uploadedDoc ? 'Re-upload Document' : 'Upload Document (PDF/JPG/PNG)'}</span>
                       <input
                         type="file"
-                        accept="image/*,.pdf,.txt"
+                        accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf"
                         className="hidden"
                         disabled={uploadingSlot === slot.key}
                         onChange={(e) => handleFileUpload(slot.key, e.target.files?.[0])}

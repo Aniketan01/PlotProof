@@ -13,6 +13,7 @@ import { checkImageQuality } from './services/imageQuality.js';
 import { runOcrOnFile } from './services/ocrService.js';
 import { extractFieldsFromText } from './services/dataExtractor.js';
 import { evaluateApplicationVerification } from './services/verificationEngine.js';
+import { validateFileUpload, computeSha256, extractPdfMetadataHints } from './services/fileValidator.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.resolve(__dirname, './uploads');
@@ -57,10 +58,13 @@ export function createApp(dbPath) {
       rejection_reasons: JSON.parse(a.rejection_reasons_json || '[]'),
       doc_breakdown: JSON.parse(a.doc_breakdown_json || '{}'),
       timeline: JSON.parse(a.timeline_json || '[]'),
+      risk_signals: JSON.parse(a.risk_signals_json || '[]'),
       documents: docsStmt.all(a.id).map((d) => ({
         ...d,
         extracted: JSON.parse(d.extracted_json || '{}'),
-        quality: JSON.parse(d.quality_json || '{}')
+        quality: JSON.parse(d.quality_json || '{}'),
+        pdf_metadata: JSON.parse(d.pdf_metadata_json || '{}'),
+        tamper_hints: JSON.parse(d.tamper_hints_json || '[]')
       }))
     }));
     res.json(enriched);
@@ -124,7 +128,7 @@ export function createApp(dbPath) {
     }
   });
 
-  // Upload a document to an application, check quality, run OCR, extract fields
+  // Upload a document to an application, validate file, hash, check quality, run OCR, extract fields
   app.post('/api/applications/:id/documents', upload.single('file'), async (req, res) => {
     try {
       const appId = req.params.id;
@@ -135,8 +139,22 @@ export function createApp(dbPath) {
       if (!application) return res.status(404).json({ error: 'Application not found' });
       if (!req.file || !docType) return res.status(400).json({ error: 'file and docType are required' });
 
+      const validation = validateFileUpload(req.file);
+      if (!validation.valid) {
+        fs.unlinkSync(req.file.path);
+        return res.status(400).json({ error: validation.errors.join(' ') });
+      }
+
       const fileBuf = fs.readFileSync(req.file.path);
-      const sha256Hash = crypto.createHash('sha256').update(fileBuf).digest('hex');
+      const sha256Hash = computeSha256(fileBuf);
+
+      const dupHashRow = db.prepare(
+        'SELECT id, application_id, doc_type FROM application_documents WHERE sha256_hash = ? AND NOT (application_id = ? AND doc_type = ?)'
+      ).get(sha256Hash, appId, docType);
+      const duplicateHashFlag = dupHashRow ? 1 : 0;
+
+      const isPdf = req.file.mimetype === 'application/pdf' || req.file.originalname.toLowerCase().endsWith('.pdf');
+      const pdfInfo = isPdf ? extractPdfMetadataHints(fileBuf) : { metadata: {}, hints: [] };
 
       const isImage = req.file.mimetype.startsWith('image/');
       const quality = isImage
@@ -152,18 +170,24 @@ export function createApp(dbPath) {
       db.prepare(`
         INSERT INTO application_documents (
           application_id, doc_type, file_name, file_path, mime_type, file_size,
-          sha256_hash, ocr_lang, ocr_text, extracted_json, quality_json, confidence_score, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Uploaded')
+          sha256_hash, ocr_lang, ocr_text, extracted_json, quality_json,
+          pdf_metadata_json, tamper_hints_json, duplicate_hash_flag, confidence_score, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Uploaded')
       `).run(
         appId, docType, req.file.originalname, req.file.path, req.file.mimetype,
         req.file.size, sha256Hash, ocr.lang, ocr.text,
-        JSON.stringify(extracted), JSON.stringify(quality), ocr.confidence
+        JSON.stringify(extracted), JSON.stringify(quality),
+        JSON.stringify(pdfInfo.metadata), JSON.stringify(pdfInfo.hints),
+        duplicateHashFlag, ocr.confidence
       );
 
       res.status(201).json({
         doc_type: docType,
         file_name: req.file.originalname,
         sha256_hash: sha256Hash,
+        duplicate_hash_flag: duplicateHashFlag,
+        pdf_metadata: pdfInfo.metadata,
+        tamper_hints: pdfInfo.hints,
         quality,
         ocr,
         extracted
@@ -173,16 +197,57 @@ export function createApp(dbPath) {
     }
   });
 
+  // Seller OTP Consent Flow
+  app.post('/api/applications/:id/seller-otp', (req, res) => {
+    const appId = req.params.id;
+    const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
+    if (!application) return res.status(404).json({ error: 'Application not found' });
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+    db.prepare('UPDATE applications SET seller_otp = ?, seller_otp_expires_at = ? WHERE id = ?')
+      .run(otp, expiresAt, appId);
+
+    res.json({ id: appId, message: 'Seller consent OTP generated', demoOtp: otp, expiresAt });
+  });
+
+  app.post('/api/applications/:id/seller-consent', (req, res) => {
+    const appId = req.params.id;
+    const { otp } = req.body;
+    const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
+    if (!application) return res.status(404).json({ error: 'Application not found' });
+
+    if (!application.seller_otp || application.seller_otp !== String(otp || '').trim()) {
+      return res.status(400).json({ error: 'Invalid seller consent OTP' });
+    }
+    if (application.seller_otp_expires_at && new Date(application.seller_otp_expires_at) < new Date()) {
+      return res.status(400).json({ error: 'Seller consent OTP has expired' });
+    }
+
+    db.prepare(`
+      UPDATE applications
+      SET seller_consent = 1, seller_consented_at = datetime('now'), seller_otp = NULL
+      WHERE id = ?
+    `).run(appId);
+
+    res.json({ id: appId, seller_consent: 1 });
+  });
+
   // Run verification engine on an application
   app.post('/api/applications/:id/verify', (req, res) => {
     const appId = req.params.id;
     const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
     if (!application) return res.status(404).json({ error: 'Application not found' });
 
+    if (!application.seller_consent) {
+      return res.status(400).json({ error: 'Seller OTP consent is required before verification can proceed.' });
+    }
+
     const land = db.prepare('SELECT * FROM lands WHERE id = ?').get(application.land_id);
     const docs = db.prepare('SELECT * FROM application_documents WHERE application_id = ?').all(appId);
 
-    const result = evaluateApplicationVerification(application, land, docs);
+    const result = evaluateApplicationVerification(application, land, docs, { db });
     const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
     const timeline = [
       { step: 'Submitted', done: true, at: application.created_at },
@@ -195,11 +260,13 @@ export function createApp(dbPath) {
     db.prepare(`
       UPDATE applications
       SET status = ?, decision = ?, confidence_score = ?,
+          risk_level = ?, risk_score = ?, risk_signals_json = ?,
           rejection_reasons_json = ?, doc_breakdown_json = ?, timeline_json = ?,
           updated_at = datetime('now')
       WHERE id = ?
     `).run(
       result.decision, result.decision, result.overallScore,
+      result.riskLevel, result.riskScore, JSON.stringify(result.riskSignals),
       JSON.stringify(result.reasons), JSON.stringify(result.docBreakdown),
       JSON.stringify(timeline), appId
     );
