@@ -31,6 +31,11 @@ export default function AuthPage({ initialMode = 'login', onLoginSuccess, setCur
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [generatedOtp, setGeneratedOtp] = useState('849201');
+  // Officer 2FA state
+  const [requires2fa, setRequires2fa] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+  const [demoTotp, setDemoTotp] = useState('');
+  const [authError, setAuthError] = useState('');
 
   // Quick 1-click Demo Fill
   const handleQuickDemo = (demoRole) => {
@@ -58,23 +63,86 @@ export default function AuthPage({ initialMode = 'login', onLoginSuccess, setCur
     setOtpSent(false);
   };
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
     if (!email && !phone) {
       alert("Please enter your email or mobile number.");
       return;
     }
-    const mockCode = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedOtp(mockCode);
-    setOtpSent(true);
-    setOtpCode('');
+    try {
+      const res = await fetch('/api/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emailOrPhone: email || phone })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'OTP rate limit reached');
+        return;
+      }
+      setGeneratedOtp(data.demoOtp);
+      setOtpSent(true);
+      setOtpCode('');
+      setAuthError('');
+    } catch {
+      const mockCode = Math.floor(100000 + Math.random() * 900000).toString();
+      setGeneratedOtp(mockCode);
+      setOtpSent(true);
+      setOtpCode('');
+    }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setAuthError('');
 
     if (mode === 'login' && loginMethod === 'otp' && otpSent && otpCode !== generatedOtp) {
       alert(`Invalid OTP code. Please enter the test OTP: ${generatedOtp}`);
       return;
+    }
+
+    // Officer 2FA verification step
+    if (requires2fa) {
+      try {
+        const res = await fetch('/api/auth/verify-2fa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, totpCode })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAuthError(data.error || 'Invalid 2FA code');
+          return;
+        }
+        localStorage.setItem('plotproof_jwt', data.token);
+        onLoginSuccess({ ...data.user, token: data.token });
+        return;
+      } catch {
+        setAuthError('2FA verification failed');
+        return;
+      }
+    }
+
+    if (mode === 'login' && loginMethod === 'password') {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (res.ok && data.requires2fa) {
+          setRequires2fa(true);
+          setDemoTotp(data.demoTotp || '');
+          return;
+        }
+        if (res.ok && data.token) {
+          localStorage.setItem('plotproof_jwt', data.token);
+          onLoginSuccess({ ...data.user, token: data.token });
+          return;
+        }
+      } catch {
+        // fallback if offline
+      }
     }
 
     const userProfile = {
@@ -402,6 +470,39 @@ export default function AuthPage({ initialMode = 'login', onLoginSuccess, setCur
                     />
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* OFFICER 2FA TOTP STEP */}
+            {requires2fa && (
+              <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-amber-900">Officer 2FA Authenticator Code Required</span>
+                  {demoTotp && (
+                    <button
+                      type="button"
+                      onClick={() => setTotpCode(demoTotp)}
+                      className="underline font-mono font-bold text-amber-950 cursor-pointer"
+                    >
+                      Autofill 2FA: {demoTotp}
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  maxLength={6}
+                  required
+                  placeholder="Enter 6-digit TOTP"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  className="w-full text-center tracking-widest font-mono text-lg py-2 border border-amber-400 rounded-lg bg-white"
+                />
+              </div>
+            )}
+
+            {authError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg">
+                {authError}
               </div>
             )}
 

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +20,16 @@ import { logAudit, queryAuditLogs } from './services/auditService.js';
 import { calculateKarnatakaStampDuty } from './services/stampDuty.js';
 import { generateVerificationReportPdf, generateTransferCertificatePdf } from './services/pdfService.js';
 import { getAnalyticsSummary } from './services/analyticsService.js';
+import {
+  hashPassword,
+  verifyPassword,
+  signJwt,
+  generateTotpCode,
+  verifyTotpCode,
+  validateRegistrationInput,
+  requireAuth,
+  requireRole
+} from './services/authService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.resolve(__dirname, './uploads');
@@ -42,7 +53,101 @@ export function createApp(dbPath) {
   const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'plotproof-api', phase: 1 });
+    res.json({ ok: true, service: 'plotproof-api', phase: 5 });
+  });
+
+  // Phase 5: Rate limiter on OTP requests
+  const otpLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: Number(process.env.OTP_RATE_LIMIT_MAX || 5),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many OTP requests. Please wait before trying again.' }
+  });
+
+  app.post('/api/auth/register', (req, res) => {
+    const { name, email, phone, nationalId, role = 'buyer', password } = req.body || {};
+    const validation = validateRegistrationInput({ name, email, password, role, nationalId });
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.errors.join(' ') });
+    }
+    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (existing) return res.status(409).json({ error: 'Email already registered' });
+
+    const totpSecret = role === 'officer' ? `PLOTPROOF_${crypto.randomBytes(8).toString('hex')}` : null;
+    const info = db.prepare(`
+      INSERT INTO users (name, email, phone, national_id, role, department, password_hash, totp_secret)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      name.trim(),
+      email.trim().toLowerCase(),
+      phone || '',
+      nationalId.trim(),
+      role,
+      role === 'officer' ? 'Sub-Registrar Office, Zone 1' : 'Citizen Land Conveyance',
+      hashPassword(password),
+      totpSecret
+    );
+
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+    const token = signJwt(user);
+    res.status(201).json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, nationalId: user.national_id, role: user.role, department: user.department }
+    });
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const { email, password } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    if (user.role === 'officer' && user.totp_secret) {
+      return res.json({
+        requires2fa: true,
+        email: user.email,
+        demoTotp: process.env.NODE_ENV !== 'production' ? generateTotpCode(user.totp_secret) : undefined
+      });
+    }
+
+    const token = signJwt(user);
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, nationalId: user.national_id, role: user.role, department: user.department }
+    });
+  });
+
+  app.post('/api/auth/verify-2fa', (req, res) => {
+    const { email, totpCode } = req.body || {};
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email || '').trim().toLowerCase());
+    if (!user || !user.totp_secret) return res.status(401).json({ error: 'Officer 2FA not configured' });
+
+    if (!verifyTotpCode(user.totp_secret, totpCode)) {
+      return res.status(401).json({ error: 'Invalid 2FA authenticator code' });
+    }
+
+    const token = signJwt(user);
+    logAudit(db, { actorName: user.name, actorRole: 'officer', action: 'OFFICER_2FA_LOGIN', targetId: user.email, details: '2FA verified', ip: req.ip });
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, nationalId: user.national_id, role: user.role, department: user.department }
+    });
+  });
+
+  app.post('/api/auth/otp', otpLimiter, (req, res) => {
+    const { emailOrPhone } = req.body || {};
+    if (!emailOrPhone) return res.status(400).json({ error: 'Email or phone is required' });
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    res.json({ ok: true, demoOtp: otp });
+  });
+
+  // Protected officer-only ping for role-based permission testing
+  app.get('/api/officer/ping', requireAuth, requireRole('officer'), (req, res) => {
+    res.json({ ok: true, officer: req.user.email });
   });
 
   app.get('/api/lands', (_req, res) => {

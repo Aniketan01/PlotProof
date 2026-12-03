@@ -1,4 +1,17 @@
+import { hashPassword } from '../services/authService.js';
+
 export function seedDatabase(db) {
+  const userCount = db.prepare('SELECT COUNT(*) as cnt FROM users').get().cnt;
+  if (userCount === 0) {
+    const insertUser = db.prepare(`
+      INSERT INTO users (name, email, phone, national_id, role, department, password_hash, totp_secret)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insertUser.run('Anand Verma', 'anand.verma@citizen.in', '9845012345', 'IND-UID-8839-2210', 'buyer', 'Citizen Land Conveyance', hashPassword('CitizenPass@2026'), null);
+    insertUser.run('Priya Nair', 'priya.nair@property.in', '9880098765', 'IND-UID-1102-8874', 'seller', 'Citizen Land Conveyance', hashPassword('SellerPass@2026'), null);
+    insertUser.run('Sub-Registrar S. K. Kulkarni', 'registrar.zone1@rev.gov.in', '9448011223', 'GOV-OFF-4402', 'officer', 'Sub-Registrar Office, Zone 1', hashPassword('OfficerSecure#99'), 'PLOTPROOF_OFFICER_2FA_SECRET');
+  }
+
   const landCount = db.prepare('SELECT COUNT(*) as cnt FROM lands').get().cnt;
   if (landCount === 0) {
     const insertLand = db.prepare(`
