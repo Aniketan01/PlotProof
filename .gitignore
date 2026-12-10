@@ -37,4 +37,5 @@ server/data/*.db
 server/data/*.db-*
 server/uploads/*
 !server/uploads/.gitkeep
+*.traineddata
 

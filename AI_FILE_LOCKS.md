@@ -41,4 +41,4 @@
 
 - **Shared Ownership**: Both Partner 1 and Friend can propose and make changes across any file, feature, or style.
 - **Styling Changes**: Styling updates (`App.css`, `index.css`, Tailwind classes) can be adapted freely to match team needs after confirming with the user.
-- **Git Safety**: Continue using feature branches (`git checkout -b feature/...`) to avoid direct merge conflicts on `main`.
+- **Git Safety**: Any AI pushing to GitHub MUST create/use a feature branch (`git checkout -b feature/...`) and push to that branch only. Never push directly to `main`; merge into `main` only after explicit owner approval.

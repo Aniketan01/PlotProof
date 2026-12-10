@@ -13,3 +13,8 @@
    - Both collaborators are permitted to modify CSS/Tailwind classes, layouts, and logic across the entire codebase once confirmed.
    - Maintain clean, functional code and ensure the application continues to build and run properly.
 
+4. **Git Branch & Owner Merge Approval Rule**:
+   - NEVER push directly to `main`.
+   - Any AI pushing changes to GitHub MUST create (or use) a dedicated feature branch (e.g., `git checkout -b feature/<name>`) and push only to that branch (`git push -u origin <branch>`).
+   - An AI may merge the branch into `main` ONLY AFTER the repository owner explicitly reviews and approves the merge.
+
