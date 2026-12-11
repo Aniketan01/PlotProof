@@ -1,65 +1,109 @@
-import React, { useState, useEffect } from 'react';
-import { ShieldCheck, XCircle, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ShieldCheck, ShieldX, Search, ArrowLeft, Copy } from 'lucide-react';
+import { api } from '../lib/api';
+import { formatDate, inr } from '../lib/format';
+import { Button, Logo, Skeleton, useToast } from './ui';
 
-export default function CertificateVerifyPage({ certId, onBack }) {
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(true);
+export default function CertificateVerifyPage({ certId, navigate }) {
+  const toast = useToast();
+  const [input, setInput] = useState(certId || '');
+  const [state, setState] = useState({ loading: !!certId, result: null, error: '' });
 
   useEffect(() => {
-    fetch(`/api/verify-certificate/${encodeURIComponent(certId)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        setResult(data);
-        setLoading(false);
-      })
-      .catch(() => {
-        setResult({ valid: false, error: 'Verification service unreachable' });
-        setLoading(false);
-      });
+    setInput(certId || '');
+    if (!certId) {
+      setState({ loading: false, result: null, error: '' });
+      return;
+    }
+    setState({ loading: true, result: null, error: '' });
+    api(`/verify-certificate/${encodeURIComponent(certId)}`)
+      .then((data) => setState({ loading: false, result: data, error: '' }))
+      .catch((e) => setState({ loading: false, result: null, error: e.status === 404 ? 'not-found' : e.message }));
   }, [certId]);
 
-  return (
-    <div className="max-w-2xl mx-auto my-12 px-4">
-      <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm space-y-5">
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 hover:underline cursor-pointer"
-        >
-          <ArrowLeft size={14} /> Back to PlotProof Portal
-        </button>
+  const submit = (e) => {
+    e.preventDefault();
+    const id = input.trim().toUpperCase();
+    if (id) navigate(`/verify/${encodeURIComponent(id)}`);
+  };
 
-        {loading ? (
-          <p className="text-sm text-slate-500">Verifying certificate {certId}...</p>
-        ) : result?.valid ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 text-emerald-800 bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
-              <ShieldCheck size={28} />
-              <div>
-                <h2 className="text-lg font-extrabold">Genuine Digital Land Transfer Certificate</h2>
-                <p className="text-xs">Verified against PlotProof Government Land Registry Database.</p>
+  const cert = state.result?.valid ? state.result.certificate : null;
+
+  return (
+    <div className="relative">
+      <div className="grid-bg absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_70%)]" />
+      <div className="mx-auto max-w-2xl px-5 py-14 sm:py-20">
+        <button onClick={() => navigate('/')} className="mb-8 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"><ArrowLeft className="h-4 w-4" /> Home</button>
+        <div className="eyebrow">Certificate check</div>
+        <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">Is this certificate genuine?</h1>
+        <p className="mt-3 text-muted">Enter the certificate ID printed on the document, or scan its QR code.</p>
+
+        <form onSubmit={submit} className="mt-8 flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input className="input h-12 pl-10 font-mono uppercase" placeholder="CERT-2026-001" value={input} onChange={(e) => setInput(e.target.value)} aria-label="Certificate ID" />
+          </div>
+          <Button type="submit" size="lg" variant="dark" className="h-12">Check</Button>
+        </form>
+
+        <div className="mt-10">
+          {state.loading && <Skeleton className="h-80" />}
+
+          {cert && (
+            <div className="relative overflow-hidden rounded-3xl border border-line bg-surface shadow-[var(--shadow-lift)] animate-scale-in">
+              <div className="flex items-center gap-4 bg-brand-900 px-6 py-5 text-white dark:bg-brand-950">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/25"><ShieldCheck className="h-7 w-7 text-brand-200" /></div>
+                <div>
+                  <div className="text-lg font-semibold">Genuine certificate</div>
+                  <div className="text-sm text-brand-100/80">Issued by PlotProof and matches our records.</div>
+                </div>
+              </div>
+              <div className="p-6 sm:p-8">
+                <div className="flex items-center justify-between gap-4">
+                  <Logo size={28} />
+                  <span className="mono text-muted">{cert.cert_id}</span>
+                </div>
+                <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                  {[
+                    ['Survey number', cert.survey_number, true],
+                    ['Issued on', formatDate(cert.issued_at)],
+                    ['Seller (previous owner)', cert.seller_name],
+                    ['Buyer (new owner)', cert.buyer_name],
+                    ['Agreed price', inr(cert.agreed_price_inr)],
+                    ['Estimated stamp duty', inr(cert.stamp_duty_inr)],
+                    ['Application', cert.application_id, true]
+                  ].map(([k, v, mono]) => (
+                    <div key={k}>
+                      <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{k}</dt>
+                      <dd className={mono ? 'mt-1 font-mono text-[15px] text-ink' : 'mt-1 text-[15px] font-medium text-ink'}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-6 flex items-center gap-2 rounded-xl bg-subtle px-3 py-2.5">
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">Fingerprint {cert.cert_hash}</span>
+                  <button onClick={() => { navigator.clipboard?.writeText(window.location.href); toast.success('Link copied'); }} className="flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-brand-300"><Copy className="h-3.5 w-3.5" /> Copy link</button>
+                </div>
+                <p className="mt-5 text-xs leading-relaxed text-muted">This certificate confirms PlotProof verified the property documents. It is not a registered sale deed — ownership is transferred by registration at the Sub-Registrar office.</p>
               </div>
             </div>
+          )}
 
-            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200">
-              <div><b>Certificate ID:</b> <span className="font-mono">{result.certificate.cert_id}</span></div>
-              <div><b>Application ID:</b> <span className="font-mono">{result.certificate.application_id}</span></div>
-              <div><b>Survey Number:</b> <span className="font-mono">{result.certificate.survey_number}</span></div>
-              <div><b>Issued At:</b> {result.certificate.issued_at}</div>
-              <div><b>Previous Owner:</b> {result.certificate.seller_name}</div>
-              <div><b>New Registered Owner:</b> {result.certificate.buyer_name}</div>
-              <div><b>Stamp Duty Paid:</b> ₹{Number(result.certificate.stamp_duty_inr).toLocaleString('en-IN')}</div>
-              <div><b>Cert Hash:</b> <span className="font-mono break-all">{result.certificate.cert_hash}</span></div>
+          {!state.loading && (state.error === 'not-found' || state.result?.valid === false) && (
+            <div className="flex items-start gap-4 rounded-3xl border border-rose-200 bg-rose-50 p-6 animate-scale-in dark:border-rose-900 dark:bg-rose-950/30">
+              <ShieldX className="h-8 w-8 shrink-0 text-rose-600" />
+              <div>
+                <div className="text-lg font-semibold text-rose-900 dark:text-rose-200">We couldn’t find this certificate</div>
+                <p className="mt-1 text-sm text-rose-900/80 dark:text-rose-200/80">
+                  “{certId}” does not match any certificate we issued. Check the ID for typos. If it still fails, the document may not be genuine — do not proceed with payment until you confirm with the seller.
+                </p>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 text-rose-800 bg-rose-50 border border-rose-200 p-4 rounded-xl">
-            <XCircle size={28} />
-            <div>
-              <h2 className="text-lg font-extrabold">Invalid or Unknown Certificate</h2>
-              <p className="text-xs">{result?.error || `Certificate ${certId} could not be verified.`}</p>
-            </div>
-          </div>
-        )}
+          )}
+
+          {!state.loading && state.error && state.error !== 'not-found' && (
+            <p className="text-sm text-rose-600">{state.error}</p>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -39,3 +39,7 @@ server/uploads/*
 !server/uploads/.gitkeep
 *.traineddata
 
+
+.claude/
+server/data/
+*.db

@@ -1,28 +1,26 @@
-# Design & Tailwind Theme Standards
+# PlotProof design system
 
-To keep the application looking like an authentic, professional Civic/Government Land Registry portal (and prevent synthetic AI purple/neon styling):
+Calm, trustworthy and premium — closer to a private bank than a government form. Everything below lives in `src/index.css` and `src/components/ui.jsx`; prefer those over one-off styles.
 
-## 1. Color Palette
-- **Page Background:** `bg-slate-50` (`#f8fafc`) - Consistent across all pages/components.
-- **Card Background:** `bg-white` (`#ffffff`) with `border border-slate-200 shadow-sm`.
-- **Government Brand Primary:** `bg-emerald-900` (`#064e3b`) or `bg-teal-900` (`#134e4a`).
-- **Accent Action:** `bg-teal-700 hover:bg-teal-800` or `bg-sky-700 hover:bg-sky-800`.
-- **Text:**
-  - Headings/Primary: `text-slate-900`
-  - Subtitles/Secondary: `text-slate-600`
-  - Subtle/Timestamps: `text-slate-400`
-  - Technical/IDs: `font-mono text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded`
+## Typography
+- **Display** — `font-display` (Fraunces): page titles, hero, big numbers.
+- **Body / UI** — Inter (`font-sans`, default).
+- IDs and codes — `.mono`.
 
-## 2. Status Badges
-- **Verified / Passed:** `bg-emerald-50 text-emerald-700 border border-emerald-200`
-- **Needs Officer Review / Pending:** `bg-amber-50 text-amber-800 border border-amber-200`
-- **Rejected / Missing Document:** `bg-rose-50 text-rose-700 border border-rose-200`
+## Colour
+- **Brand** — deep jade `brand-50 … brand-950` (`brand-700` primary actions, `brand-900` dark panels).
+- **Accent** — `gold-500` only for certificate / seal details.
+- **Surfaces** (switch automatically in dark mode): `bg-canvas` page, `bg-surface` cards, `bg-subtle` wells, `border-line` / `border-line-strong`, text `text-ink` (headings), `text-body`, `text-muted`.
+- **Status** — `<Badge tone="success|warning|danger|info|neutral">`. Use the friendly labels from `appStatus()` in `src/lib/docs.js`.
 
-## 3. Layout Conventions
-- Wrap main screens in:
-  `<div className="min-h-screen bg-slate-50 text-slate-900">`
-- Inner container:
-  `<div className="max-w-7xl mx-auto px-4 py-8">`
-- Cards:
-  `<div className="bg-white border border-slate-200 rounded-lg p-6 shadow-sm">`
+## Components
+- Buttons: `<Button variant="primary|dark|secondary|ghost|danger" size="sm|md|lg" loading icon>`.
+- Cards: `.card` (+ `.card-hover` for clickable cards).
+- Inputs: `.input` inside `<Field label hint error>`.
+- Feedback: `useToast()` for results of actions, `<Alert>` for persistent messages, `<Modal>` for confirmations. Never use `alert()`.
+- Empty and loading states: `<EmptyState>` and `<Skeleton>` — no blank screens.
 
+## Writing
+- Plain language. Say what happened and what to do next (“Upload 3 more documents”), not system jargon.
+- Each screen should make the next step obvious.
+- Don’t present PlotProof as a government body.

@@ -1,56 +1,86 @@
-# 🏛️ PlotProof
-### Document Verification & Digital Title Conveyance System
+# PlotProof
 
-**PlotProof** is a transparent, digital land conveyance portal designed under the Karnataka Land Revenue & Title Registration framework. It supports multi-language OCR (`eng`, `kan`, `hin`), fuzzy name matching, confidence scoring, fraud risk detection, seller OTP consent, PDF reports with QR verification, admin analytics, officer 2FA, dark mode, and i18n (`EN` / `ಕನ್ನಡ` / `हिन्दी`).
+**Property document verification for Karnataka — clear answers, expert review, certificates anyone can check.**
 
----
+PlotProof helps people buying property check the seller’s documents *before* they pay. Buyers upload seven documents, the platform reads and cross-checks them (English, ಕನ್ನಡ, हिन्दी), runs fraud checks, collects the seller’s consent by OTP, and a verification officer signs off. The buyer receives a PDF report and a QR-verifiable certificate.
 
-## ✨ Key Features (Phases 1–5)
-- **Verification Accuracy:** Fuzzy name matching (`Levenshtein` + initial matching), 0–100% confidence score with per-document breakdown, regex/NER field extraction, Tesseract.js OCR (`eng` + `kan` + `hin`), and pre-OCR image quality checks (resolution, brightness, sharpness).
-- **Fraud Prevention:** Duplicate survey # detection, EC ≤ 30 days & current financial-year tax receipt checks, seller OTP consent gate, SHA-256 file hashing & duplicate hash detection, PDF/JPG/PNG validation + PDF metadata tamper hints, guidance-value price sanity check, and Low/Medium/High fraud risk scoring.
-- **Buyer & Officer Experience:** 5-step application timeline tracker, targeted re-upload for failed/missing documents, side-by-side document & OCR viewer, officer comments, request-more-documents workflow, SMTP email notifications, and filterable audit log viewer.
-- **Outputs & Analytics:** Downloadable PDF verification report, QR-coded digital transfer certificate PDF + public verification page (`/?cert=<CERT_ID>`), Recharts admin analytics dashboard, and Karnataka stamp duty calculator.
-- **Security & Polish:** `bcrypt` password hashing, JWT session expiry, OTP rate limiting, officer 2FA (TOTP), role-based access middleware, responsive mobile layout, dark mode, and `i18next` UI (`EN`, `kn`, `hi`).
+> PlotProof is an independent verification service. It is not a government portal and does not register property — registration still happens at the Sub-Registrar office.
 
 ---
 
-## 🚀 Setup & Running
+## What’s inside
 
-### 1. Install Dependencies
+| For | What they get |
+| --- | --- |
+| **Buyers** | Guided 4-step flow that always shows the next action · plain-language help for every document (“what is it / where to get it”) · drag-and-drop uploads · live progress · messages with the officer · PDF report and certificate |
+| **Sellers** | Their sales in one place · consent by one-time code |
+| **Officers** | Review queue with filters and search · side-by-side document viewer with extracted fields · approve / reject (with reason) / request documents · analytics · full audit log |
+| **Anyone** | Public certificate check at `/verify/<CERT-ID>` · free stamp-duty calculator |
+
+**Checks performed:** fuzzy name matching, survey-number and area cross-checks, EC age (≤ 30 days), current-year tax receipt, double-sale detection, duplicate-file (SHA-256) detection, PDF tamper hints, price vs. guidance value, image-quality checks before OCR, and a Low / Medium / High fraud-risk score.
+
+**Security:** bcrypt passwords, JWT sessions, OTP login with attempt limits, officer 2FA (TOTP), role-based access on every officer action, per-user access to applications and uploaded files, ID numbers never sent to the browser in record listings, rate-limited OTP endpoints, and an audit log of every action. Officer accounts cannot be self-registered.
+
+---
+
+## Quick start
+
+Requires **Node.js 22.5+** (uses the built-in `node:sqlite`).
+
 ```bash
 npm install
-```
-
-### 2. Configure Environment
-Copy `.env.example` to `.env` and customize secrets/thresholds:
-```bash
-cp .env.example .env
-```
-
-### 3. Run Development Servers (API + Vite Frontend)
-```bash
+cp .env.example .env      # then set JWT_SECRET to a long random string
 npm run dev
 ```
-- Frontend: [http://localhost:5173](http://localhost:5173)
-- Backend API: [http://localhost:5000](http://localhost:5000)
 
-### 4. Run Unit Tests & Production Build
+- App: http://localhost:5173
+- API: http://localhost:5000
+
+In development the login page shows **Try a demo account** (Buyer, Seller, Officer). OTP and 2FA codes are shown on screen in development only.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Buyer | anand.verma@citizen.in | CitizenPass@2026 |
+| Seller | priya.nair@property.in | SellerPass@2026 |
+| Officer | registrar.zone1@rev.gov.in | OfficerSecure#99 |
+
+## Production
+
 ```bash
-npm test
 npm run build
+NODE_ENV=production APP_BASE_URL=https://your-domain.com npm start
 ```
 
----
+`npm start` serves both the API and the built website from one Node process on `PORT` (default 5000), so it runs on any Node host (Render, Railway, a VPS…). In production, OTP / 2FA codes are **not** returned by the API — connect an SMS / email provider in `server/index.js` (`/api/auth/otp`, `/api/applications/:id/seller-otp`) and configure SMTP in `.env` for notifications.
 
-## 🧪 Seeded Test Cases & Demo Flow
-1. **Valid / Approved (`APP-2026-001`):** `SY-452/3A`, 94% confidence, Low risk, certificate `CERT-2026-001` verifiable at `http://localhost:5173/?cert=CERT-2026-001`.
-2. **Rejected (`APP-2026-002`):** `SY-912/7`, missing Tax Receipt & Khata/RTC, 42% confidence, High risk.
-3. **Fuzzy Mismatch / Needs Review (`APP-2026-003`):** `SY-108/1B`, `"Ramesh K."` vs `"Ramesh Kumar"`, 79% confidence, Medium risk.
-4. **Duplicate Sale (`APP-2026-004`):** `SY-229/4C` already `Transferred`, flagged & rejected.
+## Scripts
 
-Use **1-Click Demo Fill** on the Login page (`Buyer`, `Seller`, `Officer` with 2FA autofill) to test each role.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | API (port 5000) + Vite dev server (port 5173) |
+| `npm run build` | Production build into `dist/` |
+| `npm start` | Serve API + built site |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` | oxlint |
 
----
+## Project structure
 
-## 🤝 Collaboration & AI Guidelines
-All project files are unlocked for collaboration between both partners. Before modifying existing code or styles, AI agents will ask for confirmation. Refer to [`AI_FILE_LOCKS.md`](./AI_FILE_LOCKS.md) for details.
+```
+server/
+  index.js               API routes, auth & access control, static hosting
+  services/              OCR, extraction, fuzzy match, fraud rules, PDFs, stamp duty…
+  db/                    SQLite migrations + demo seed data
+src/
+  App.jsx                Routing, session handling
+  lib/                   API client, router, formatting, document guide, progress logic
+  components/
+    ui.jsx               Design-system primitives (buttons, badges, modal, toasts, OTP input…)
+    LandingPage.jsx      Marketing site
+    AuthPage.jsx         Sign up / log in (password, one-time code, officer 2FA)
+    CertificateVerifyPage.jsx
+    StampDutyCalculator.jsx
+    portal/              Dashboard: Overview, Verifications, Review queue, Insights, Properties
+tests/                   Vitest suites
+```
+
+See [THEME_GUIDELINES.md](./THEME_GUIDELINES.md) for the design system.

@@ -1,178 +1,178 @@
-import React, { useState, useEffect } from 'react';
-import { Building2, Home, FileText, LogIn, UserPlus, Moon, Sun, Menu, X, Globe } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Moon, Sun, Menu, X, Globe, ChevronDown, LayoutDashboard, LogOut, Check } from 'lucide-react';
+import { Logo, cx } from './ui';
+import { initials } from '../lib/format';
 
-export default function Navbar({ currentView, setCurrentView, currentUser, onLogout }) {
+const LANGS = [
+  { code: 'en', label: 'English', short: 'EN' },
+  { code: 'kn', label: 'ಕನ್ನಡ', short: 'ಕ' },
+  { code: 'hi', label: 'हिन्दी', short: 'हि' }
+];
+
+const ROLE_LABEL = { buyer: 'Buyer', seller: 'Seller', officer: 'Officer' };
+
+function useClickOutside(ref, onOutside) {
+  useEffect(() => {
+    const handler = (e) => ref.current && !ref.current.contains(e.target) && onOutside();
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [ref, onOutside]);
+}
+
+export default function Navbar({ path, navigate, user, onLogout }) {
   const { t, i18n } = useTranslation();
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('plotproof_dark') === 'true');
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const langRef = useRef(null);
+  const userRef = useRef(null);
+  useClickOutside(langRef, () => setLangOpen(false));
+  useClickOutside(userRef, () => setUserOpen(false));
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-    localStorage.setItem('plotproof_dark', String(darkMode));
-  }, [darkMode]);
+    document.documentElement.classList.toggle('dark', dark);
+    localStorage.setItem('plotproof_dark', String(dark));
+  }, [dark]);
 
-  const handleLangChange = (lang) => {
-    i18n.changeLanguage(lang);
-    localStorage.setItem('plotproof_lang', lang);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => setMobileOpen(false), [path]);
+
+  const setLang = (code) => {
+    i18n.changeLanguage(code);
+    localStorage.setItem('plotproof_lang', code);
+    document.documentElement.lang = code;
+    setLangOpen(false);
   };
 
+  const isPortal = path.startsWith('/app');
+  const links = [
+    { label: t('nav_how'), to: '/#how' },
+    { label: t('nav_documents'), to: '/#documents' },
+    { label: t('nav_pricing'), to: '/#calculator' },
+    { label: t('nav_verify'), to: '/verify' },
+    { label: t('nav_faq'), to: '/#faq' }
+  ];
+  const current = LANGS.find((l) => l.code === i18n.language) || LANGS[0];
+
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-slate-200 shadow-xs">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-3">
-        {/* Brand */}
-        <div
-          onClick={() => setCurrentView('home')}
-          className="flex items-center gap-3 cursor-pointer select-none"
-        >
-          <div className="bg-emerald-800 text-white p-2.5 rounded-xl shadow-xs flex items-center justify-center">
-            <Building2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-extrabold text-slate-900 tracking-tight">PlotProof</span>
-              <span className="hidden sm:inline text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded uppercase">
-                {t('govPortal')}
-              </span>
-            </div>
-            <p className="text-[11px] sm:text-xs text-slate-500">{t('brandSubtitle')}</p>
-          </div>
-        </div>
+    <header
+      className={cx(
+        'sticky top-0 z-50 border-b transition-all duration-300',
+        scrolled || isPortal ? 'border-line bg-surface/85 backdrop-blur-xl' : 'border-transparent bg-canvas/0'
+      )}
+    >
+      <div className={cx('flex h-16 items-center justify-between gap-4', isPortal ? 'px-4 sm:px-6' : 'container-pp')}>
+        <button onClick={() => navigate('/')} aria-label="PlotProof home" className="shrink-0">
+          <Logo size={32} />
+        </button>
 
-        {/* Center Nav Links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-          <button
-            onClick={() => setCurrentView('home')}
-            className={`flex items-center gap-1.5 transition cursor-pointer hover:text-emerald-800 ${
-              currentView === 'home' ? 'text-emerald-800 font-bold' : ''
-            }`}
-          >
-            <Home className="w-4 h-4" />
-            {t('home')}
-          </button>
+        {!isPortal && (
+          <nav className="hidden items-center gap-1 lg:flex">
+            {links.map((l) => (
+              <button key={l.to} onClick={() => navigate(l.to)} className="rounded-lg px-3 py-2 text-sm font-medium text-body transition hover:bg-subtle hover:text-ink">
+                {l.label}
+              </button>
+            ))}
+          </nav>
+        )}
 
-          <button
-            onClick={() => setCurrentView('portal')}
-            className={`flex items-center gap-1.5 transition cursor-pointer hover:text-emerald-800 ${
-              currentView === 'portal' ? 'text-emerald-800 font-bold' : ''
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            {t('landParcels')}
-          </button>
-
-          <button
-            onClick={() => {
-              setCurrentView('home');
-              setTimeout(() => {
-                const el = document.getElementById('statutory-docs');
-                if (el) el.scrollIntoView({ behavior: 'smooth' });
-              }, 100);
-            }}
-            className="hover:text-emerald-800 transition cursor-pointer text-slate-600"
-          >
-            {t('requiredDocs')}
-          </button>
-        </nav>
-
-        {/* Right Controls: Language, Dark Mode, Auth */}
-        <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1 border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
-            <Globe className="w-3.5 h-3.5 text-emerald-700" />
-            <select
-              aria-label="Language"
-              value={i18n.language}
-              onChange={(e) => handleLangChange(e.target.value)}
-              className="bg-transparent outline-none cursor-pointer font-semibold"
+        <div className="flex items-center gap-1.5">
+          {/* Language */}
+          <div className="relative" ref={langRef}>
+            <button
+              onClick={() => setLangOpen((v) => !v)}
+              className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-body hover:bg-subtle"
+              aria-label="Change language"
+              aria-expanded={langOpen}
             >
-              <option value="en">EN</option>
-              <option value="kn">ಕನ್ನಡ</option>
-            </select>
-          </div>
-
-          <button
-            type="button"
-            aria-label="Toggle dark mode"
-            onClick={() => setDarkMode(!darkMode)}
-            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </button>
-
-          <div className="hidden md:flex items-center gap-2">
-            {currentUser ? (
-              <div className="flex items-center gap-2">
-                <div onClick={() => setCurrentView('portal')} className="cursor-pointer text-right">
-                  <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5 justify-end">
-                    <span>{currentUser.name}</span>
-                    <span className="text-[10px] uppercase px-1.5 py-0.2 rounded font-bold bg-emerald-100 text-emerald-800">
-                      {currentUser.role}
-                    </span>
-                  </div>
-                  <div className="text-[11px] font-mono text-slate-400">{currentUser.nationalId}</div>
-                </div>
-                <button
-                  onClick={() => setCurrentView('portal')}
-                  className="px-3.5 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
-                >
-                  {t('dashboard')}
-                </button>
-                <button
-                  onClick={onLogout}
-                  className="px-3 py-2 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 rounded-lg text-xs font-medium border border-slate-200 transition cursor-pointer"
-                >
-                  {t('signOut')}
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentView('login')}
-                  className="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  {t('login')}
-                </button>
-                <button
-                  onClick={() => setCurrentView('signup')}
-                  className="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-800 hover:bg-emerald-900 text-white flex items-center gap-1.5 cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  {t('signUp')}
-                </button>
+              <Globe className="h-4 w-4" />
+              <span className="hidden sm:inline">{current.short}</span>
+            </button>
+            {langOpen && (
+              <div className="absolute right-0 mt-2 w-40 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-lift)] animate-scale-in">
+                {LANGS.map((l) => (
+                  <button key={l.code} onClick={() => setLang(l.code)} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-subtle">
+                    <span className="text-ink">{l.label}</span>
+                    {l.code === current.code && <Check className="h-4 w-4 text-brand-600" />}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
           <button
-            type="button"
-            className="md:hidden p-2 rounded-lg border border-slate-200 text-slate-700 cursor-pointer"
-            onClick={() => setMobileOpen(!mobileOpen)}
+            onClick={() => setDark((v) => !v)}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-body hover:bg-subtle"
+            aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+
+          {user ? (
+            <div className="relative ml-1" ref={userRef}>
+              <button
+                onClick={() => setUserOpen((v) => !v)}
+                className="flex items-center gap-2 rounded-xl py-1 pr-2 pl-1 hover:bg-subtle"
+                aria-expanded={userOpen}
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-white">{initials(user.name)}</span>
+                <span className="hidden text-left md:block">
+                  <span className="block max-w-[160px] truncate text-[13px] font-semibold leading-tight text-ink">{user.name}</span>
+                  <span className="block text-[11px] leading-tight text-muted">{ROLE_LABEL[user.role]} account</span>
+                </span>
+                <ChevronDown className="hidden h-4 w-4 text-muted md:block" />
+              </button>
+              {userOpen && (
+                <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-lift)] animate-scale-in">
+                  <div className="border-b border-line px-3 py-2.5">
+                    <div className="truncate text-sm font-semibold text-ink">{user.name}</div>
+                    <div className="truncate text-xs text-muted">{user.email}</div>
+                  </div>
+                  <button onClick={() => { setUserOpen(false); navigate('/app'); }} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-subtle">
+                    <LayoutDashboard className="h-4 w-4" /> {t('dashboard')}
+                  </button>
+                  <button onClick={() => { setUserOpen(false); onLogout(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40">
+                    <LogOut className="h-4 w-4" /> {t('signOut')}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="ml-1 hidden items-center gap-1.5 sm:flex">
+              <button onClick={() => navigate('/login')} className="btn btn-sm btn-ghost">{t('login')}</button>
+              <button onClick={() => navigate('/signup')} className="btn btn-sm btn-dark">{t('signUp')}</button>
+            </div>
+          )}
+
+          {!isPortal && (
+            <button className="flex h-9 w-9 items-center justify-center rounded-lg text-ink hover:bg-subtle lg:hidden" onClick={() => setMobileOpen((v) => !v)} aria-label="Menu">
+              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Mobile Dropdown */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2 text-xs font-semibold">
-          <button onClick={() => { setCurrentView('home'); setMobileOpen(false); }} className="block w-full text-left py-2">{t('home')}</button>
-          <button onClick={() => { setCurrentView('portal'); setMobileOpen(false); }} className="block w-full text-left py-2">{t('landParcels')}</button>
-          <div className="flex items-center gap-2 py-1">
-            <span>Language:</span>
-            <select value={i18n.language} onChange={(e) => handleLangChange(e.target.value)} className="border rounded px-2 py-1">
-              <option value="en">EN</option>
-              <option value="kn">ಕನ್ನಡ</option>
-            </select>
-          </div>
-          {!currentUser ? (
-            <div className="flex gap-2 pt-1">
-              <button onClick={() => { setCurrentView('login'); setMobileOpen(false); }} className="flex-1 py-2 border rounded-lg">{t('login')}</button>
-              <button onClick={() => { setCurrentView('signup'); setMobileOpen(false); }} className="flex-1 py-2 bg-emerald-800 text-white rounded-lg">{t('signUp')}</button>
+      {mobileOpen && !isPortal && (
+        <div className="border-t border-line bg-surface px-5 pt-2 pb-5 lg:hidden animate-fade-in">
+          {links.map((l) => (
+            <button key={l.to} onClick={() => { setMobileOpen(false); navigate(l.to); }} className="block w-full rounded-lg px-2 py-3 text-left text-[15px] font-medium text-ink hover:bg-subtle">
+              {l.label}
+            </button>
+          ))}
+          {!user && (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => navigate('/login')} className="btn btn-md btn-secondary">{t('login')}</button>
+              <button onClick={() => navigate('/signup')} className="btn btn-md btn-dark">{t('signUp')}</button>
             </div>
-          ) : (
-            <button onClick={() => { onLogout(); setMobileOpen(false); }} className="w-full py-2 bg-rose-50 text-rose-700 rounded-lg">{t('signOut')}</button>
           )}
         </div>
       )}

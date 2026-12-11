@@ -65,13 +65,24 @@ export function createApp(dbPath) {
     message: { error: 'Too many OTP requests. Please wait before trying again.' }
   });
 
+  const isProd = process.env.NODE_ENV === 'production';
+  const publicUser = (user) => ({
+    id: user.id, name: user.name, email: user.email, phone: user.phone,
+    nationalId: user.national_id, role: user.role, department: user.department
+  });
+  // In-memory login OTP store (email -> { code, expiresAt, attempts })
+  const loginOtps = new Map();
+
   app.post('/api/auth/register', (req, res) => {
     const { name, email, phone, nationalId, role = 'buyer', password } = req.body || {};
+    if (role === 'officer') {
+      return res.status(403).json({ error: 'Officer accounts are issued by the Sub-Registrar office and cannot be self-registered.' });
+    }
     const validation = validateRegistrationInput({ name, email, password, role, nationalId });
     if (!validation.valid) {
       return res.status(400).json({ error: validation.errors.join(' ') });
     }
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 
     const totpSecret = role === 'officer' ? `PLOTPROOF_${crypto.randomBytes(8).toString('hex')}` : null;
@@ -110,7 +121,7 @@ export function createApp(dbPath) {
       return res.json({
         requires2fa: true,
         email: user.email,
-        demoTotp: process.env.NODE_ENV !== 'production' ? generateTotpCode(user.totp_secret) : undefined
+        demoTotp: !isProd ? generateTotpCode(user.totp_secret) : undefined
       });
     }
 
@@ -138,30 +149,98 @@ export function createApp(dbPath) {
     });
   });
 
+  const findUserByEmailOrPhone = (value) => {
+    const v = String(value || '').trim().toLowerCase();
+    if (!v) return null;
+    return db.prepare('SELECT * FROM users WHERE email = ? OR phone = ?').get(v, v);
+  };
+
   app.post('/api/auth/otp', otpLimiter, (req, res) => {
     const { emailOrPhone } = req.body || {};
     if (!emailOrPhone) return res.status(400).json({ error: 'Email or phone is required' });
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    res.json({ ok: true, demoOtp: otp });
+    const user = findUserByEmailOrPhone(emailOrPhone);
+    if (!user) return res.status(404).json({ error: 'No account found with that email or mobile number.' });
+    if (user.role === 'officer') {
+      return res.status(403).json({ error: 'Officers must sign in with password and authenticator code.' });
+    }
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    loginOtps.set(user.email, { code: otp, expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0 });
+    // TODO: deliver via SMS/email provider. Demo code is only exposed outside production.
+    res.json({ ok: true, demoOtp: isProd ? undefined : otp });
   });
+
+  app.post('/api/auth/otp/verify', otpLimiter, (req, res) => {
+    const { emailOrPhone, otp } = req.body || {};
+    const user = findUserByEmailOrPhone(emailOrPhone);
+    const entry = user && loginOtps.get(user.email);
+    if (!entry) return res.status(400).json({ error: 'Please request a new code first.' });
+    if (Date.now() > entry.expiresAt) {
+      loginOtps.delete(user.email);
+      return res.status(400).json({ error: 'This code has expired. Please request a new one.' });
+    }
+    entry.attempts += 1;
+    if (entry.attempts > 5) {
+      loginOtps.delete(user.email);
+      return res.status(429).json({ error: 'Too many wrong attempts. Please request a new code.' });
+    }
+    if (String(otp || '').trim() !== entry.code) {
+      return res.status(401).json({ error: 'That code is not correct. Please check and try again.' });
+    }
+    loginOtps.delete(user.email);
+    res.json({ token: signJwt(user), user: publicUser(user) });
+  });
+
+  app.get('/api/auth/me', requireAuth, (req, res) => {
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (!user) return res.status(401).json({ error: 'Account no longer exists' });
+    res.json({ user: publicUser(user) });
+  });
+
+  const officerOnly = [requireAuth, requireRole('officer')];
+
+  // Row-level access: officers see everything, buyers/sellers only their own applications
+  const canAccessApplication = (user, appRow) => {
+    if (!user || !appRow) return false;
+    if (user.role === 'officer') return true;
+    const email = String(user.email || '').toLowerCase();
+    const dbUser = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) || {};
+    if (user.role === 'seller') {
+      return (dbUser.phone && appRow.seller_phone === dbUser.phone) || appRow.seller_name === dbUser.name;
+    }
+    return String(appRow.buyer_email || '').toLowerCase() === email
+      || (dbUser.national_id && appRow.buyer_national_id === dbUser.national_id);
+  };
+
+  const loadOwnApplication = (req, res, next) => {
+    const appRow = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
+    if (!appRow) return res.status(404).json({ error: 'Application not found' });
+    if (!canAccessApplication(req.user, appRow)) {
+      return res.status(403).json({ error: 'You do not have access to this application.' });
+    }
+    req.application = appRow;
+    next();
+  };
+  const ownApp = [requireAuth, loadOwnApplication];
 
   // Protected officer-only ping for role-based permission testing
   app.get('/api/officer/ping', requireAuth, requireRole('officer'), (req, res) => {
     res.json({ ok: true, officer: req.user.email });
   });
 
-  app.get('/api/lands', (_req, res) => {
+  // Property & transfer records (personal ID numbers are never sent to the browser)
+  app.get('/api/lands', requireAuth, (_req, res) => {
     const rows = db.prepare('SELECT * FROM lands ORDER BY id ASC').all();
-    res.json(rows);
+    res.json(rows.map(({ owner_national_id: _omit, ...r }) => r));
   });
 
-  app.get('/api/transfers', (_req, res) => {
+  app.get('/api/transfers', requireAuth, (_req, res) => {
     const rows = db.prepare('SELECT * FROM transfers ORDER BY transfer_date DESC').all();
-    res.json(rows.map((r) => ({ ...r, steps: JSON.parse(r.steps_json || '{}') })));
+    res.json(rows.map(({ new_owner_national_id: _omit, ...r }) => ({ ...r, steps: JSON.parse(r.steps_json || '{}') })));
   });
 
-  app.get('/api/applications', (_req, res) => {
-    const apps = db.prepare('SELECT * FROM applications ORDER BY created_at DESC').all();
+  app.get('/api/applications', requireAuth, (req, res) => {
+    const apps = db.prepare('SELECT * FROM applications ORDER BY created_at DESC').all()
+      .filter((a) => canAccessApplication(req.user, a));
     const docsStmt = db.prepare('SELECT * FROM application_documents WHERE application_id = ?');
     const commentsStmt = db.prepare('SELECT * FROM application_comments WHERE application_id = ? ORDER BY id ASC');
     const enriched = apps.map((a) => ({
@@ -183,15 +262,22 @@ export function createApp(dbPath) {
     res.json(enriched);
   });
 
-  app.post('/api/applications', (req, res) => {
-    const { landId, buyerName, buyerNationalId, buyerEmail, agreedPriceInr } = req.body;
+  app.post('/api/applications', requireAuth, (req, res) => {
+    const { landId, buyerName, buyerNationalId, agreedPriceInr } = req.body;
+    const buyerEmail = req.user.email;
+    if (req.user.role === 'seller') {
+      return res.status(403).json({ error: 'Verifications are started by the buyer. Ask your buyer to start one for this property.' });
+    }
     const land = db.prepare('SELECT * FROM lands WHERE id = ?').get(landId);
     if (!land) return res.status(404).json({ error: 'Land parcel not found' });
     if (!buyerName || !buyerNationalId) {
       return res.status(400).json({ error: 'buyerName and buyerNationalId are required' });
     }
 
-    const appId = `APP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+    let appId;
+    do {
+      appId = `APP-${new Date().getFullYear()}-${crypto.randomInt(1000, 10000)}`;
+    } while (db.prepare('SELECT 1 FROM applications WHERE id = ?').get(appId));
     const timeline = [
       { step: 'Submitted', done: true, at: new Date().toISOString().slice(0, 16).replace('T', ' ') },
       { step: 'OCR done', done: false, at: null },
@@ -222,7 +308,7 @@ export function createApp(dbPath) {
   });
 
   // Preview image quality + OCR + extraction without saving to an application
-  app.post('/api/ocr/preview', upload.single('file'), async (req, res) => {
+  app.post('/api/ocr/preview', requireAuth, upload.single('file'), async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
       const lang = req.body.lang || 'auto';
@@ -242,7 +328,7 @@ export function createApp(dbPath) {
   });
 
   // Upload a document to an application, validate file, hash, check quality, run OCR, extract fields
-  app.post('/api/applications/:id/documents', upload.single('file'), async (req, res) => {
+  app.post('/api/applications/:id/documents', ...ownApp, upload.single('file'), async (req, res) => {
     try {
       const appId = req.params.id;
       const docType = req.body.docType;
@@ -311,21 +397,21 @@ export function createApp(dbPath) {
   });
 
   // Seller OTP Consent Flow
-  app.post('/api/applications/:id/seller-otp', (req, res) => {
+  app.post('/api/applications/:id/seller-otp', ...ownApp, (req, res) => {
     const appId = req.params.id;
     const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
     if (!application) return res.status(404).json({ error: 'Application not found' });
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
     db.prepare('UPDATE applications SET seller_otp = ?, seller_otp_expires_at = ? WHERE id = ?')
       .run(otp, expiresAt, appId);
 
-    res.json({ id: appId, message: 'Seller consent OTP generated', demoOtp: otp, expiresAt });
+    res.json({ id: appId, message: 'Seller consent OTP generated', demoOtp: isProd ? undefined : otp, expiresAt });
   });
 
-  app.post('/api/applications/:id/seller-consent', (req, res) => {
+  app.post('/api/applications/:id/seller-consent', ...ownApp, (req, res) => {
     const appId = req.params.id;
     const { otp } = req.body;
     const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
@@ -348,7 +434,7 @@ export function createApp(dbPath) {
   });
 
   // Run verification engine on an application
-  app.post('/api/applications/:id/verify', async (req, res) => {
+  app.post('/api/applications/:id/verify', ...ownApp, async (req, res) => {
     const appId = req.params.id;
     const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
     if (!application) return res.status(404).json({ error: 'Application not found' });
@@ -385,8 +471,8 @@ export function createApp(dbPath) {
     );
 
     logAudit(db, {
-      actorName: req.body?.actorName || application.buyer_name,
-      actorRole: 'buyer',
+      actorName: req.user.name || application.buyer_name,
+      actorRole: req.user.role,
       action: 'VERIFY_APPLICATION',
       targetId: appId,
       details: `Score: ${result.overallScore}%, Decision: ${result.decision}, Risk: ${result.riskLevel}`,
@@ -404,9 +490,10 @@ export function createApp(dbPath) {
   });
 
   // Officer manual decision
-  app.post('/api/applications/:id/decision', async (req, res) => {
+  app.post('/api/applications/:id/decision', ...officerOnly, async (req, res) => {
     const appId = req.params.id;
-    const { decision, reason, officerName = 'Sub-Registrar Officer' } = req.body;
+    const { decision, reason } = req.body;
+    const officerName = req.user.name || 'Sub-Registrar Officer';
     if (!['Approved', 'Rejected', 'Needs Review'].includes(decision)) {
       return res.status(400).json({ error: 'Invalid decision' });
     }
@@ -449,9 +536,11 @@ export function createApp(dbPath) {
   });
 
   // Officer comments
-  app.post('/api/applications/:id/comments', (req, res) => {
+  app.post('/api/applications/:id/comments', ...ownApp, (req, res) => {
     const appId = req.params.id;
-    const { authorName = 'Sub-Registrar Officer', authorRole = 'officer', comment } = req.body;
+    const { comment } = req.body;
+    const authorName = req.user.name || 'User';
+    const authorRole = req.user.role;
     if (!comment || !comment.trim()) return res.status(400).json({ error: 'Comment is required' });
 
     db.prepare(`
@@ -472,9 +561,13 @@ export function createApp(dbPath) {
   });
 
   // Officer request more documents
-  app.post('/api/applications/:id/request-documents', async (req, res) => {
+  app.post('/api/applications/:id/request-documents', ...officerOnly, async (req, res) => {
     const appId = req.params.id;
-    const { requestedDocs = [], note = '', officerName = 'Sub-Registrar Officer' } = req.body;
+    const { requestedDocs = [], note = '' } = req.body;
+    const officerName = req.user.name || 'Sub-Registrar Officer';
+    if (!Array.isArray(requestedDocs) || requestedDocs.length === 0) {
+      return res.status(400).json({ error: 'Select at least one document to request.' });
+    }
     const application = db.prepare('SELECT * FROM applications WHERE id = ?').get(appId);
     if (!application) return res.status(404).json({ error: 'Application not found' });
 
@@ -511,8 +604,12 @@ export function createApp(dbPath) {
   });
 
   // Serve uploaded document for side-by-side officer viewer
-  app.get('/api/documents/:docId/file', (req, res) => {
+  app.get('/api/documents/:docId/file', requireAuth, (req, res) => {
     const doc = db.prepare('SELECT * FROM application_documents WHERE id = ?').get(req.params.docId);
+    const owner = doc && db.prepare('SELECT * FROM applications WHERE id = ?').get(doc.application_id);
+    if (doc && !canAccessApplication(req.user, owner)) {
+      return res.status(403).json({ error: 'You do not have access to this document.' });
+    }
     if (!doc || !doc.file_path || !fs.existsSync(doc.file_path)) {
       return res.status(404).json({ error: 'Document file not found' });
     }
@@ -520,17 +617,17 @@ export function createApp(dbPath) {
   });
 
   // Audit logs viewer API
-  app.get('/api/audit-logs', (req, res) => {
+  app.get('/api/audit-logs', ...officerOnly, (req, res) => {
     const { user, action, from, to } = req.query;
     res.json(queryAuditLogs(db, { user, action, from, to }));
   });
 
-  app.get('/api/notifications', (_req, res) => {
+  app.get('/api/notifications', ...officerOnly, (_req, res) => {
     res.json(db.prepare('SELECT * FROM notification_logs ORDER BY id DESC LIMIT 50').all());
   });
 
   // Phase 4: Downloadable PDF verification report
-  app.get('/api/applications/:id/report.pdf', async (req, res) => {
+  app.get('/api/applications/:id/report.pdf', ...ownApp, async (req, res) => {
     const appRow = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
     if (!appRow) return res.status(404).json({ error: 'Application not found' });
 
@@ -550,33 +647,41 @@ export function createApp(dbPath) {
     res.send(pdfBuf);
   });
 
-  // Phase 4: Final Transfer Certificate PDF with QR code
-  app.get('/api/applications/:id/certificate.pdf', async (req, res) => {
-    const appRow = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
-    if (!appRow) return res.status(404).json({ error: 'Application not found' });
+  // Certificates: created once per approved application
+  const ensureCertificate = (appRow) => {
+    let cert = db.prepare('SELECT * FROM certificates WHERE application_id = ?').get(appRow.id);
+    if (cert) return cert;
+    const land = db.prepare('SELECT * FROM lands WHERE id = ?').get(appRow.land_id);
+    const duty = calculateKarnatakaStampDuty({ priceInr: appRow.agreed_price_inr, areaSqft: land?.area_sqft || 0 });
+    let certId;
+    do {
+      certId = `CERT-${new Date().getFullYear()}-${crypto.randomInt(1000, 10000)}`;
+    } while (db.prepare('SELECT 1 FROM certificates WHERE cert_id = ?').get(certId));
+    const certHash = '0x' + crypto.createHash('sha256').update(`${certId}:${appRow.id}:${appRow.survey_number}`).digest('hex').slice(0, 40);
+    db.prepare(`
+      INSERT INTO certificates (
+        cert_id, application_id, survey_number, buyer_name, seller_name,
+        agreed_price_inr, stamp_duty_inr, registration_fee_inr, cert_hash
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(certId, appRow.id, appRow.survey_number, appRow.buyer_name, appRow.seller_name, appRow.agreed_price_inr, duty.totalStampDuty, duty.registrationFee, certHash);
+    return db.prepare('SELECT * FROM certificates WHERE cert_id = ?').get(certId);
+  };
+
+  app.get('/api/applications/:id/certificate', ...ownApp, (req, res) => {
+    if (req.application.decision !== 'Approved') {
+      return res.status(400).json({ error: 'A certificate is issued once the application is approved.' });
+    }
+    res.json(ensureCertificate(req.application));
+  });
+
+  app.get('/api/applications/:id/certificate.pdf', ...ownApp, async (req, res) => {
+    const appRow = req.application;
     if (appRow.decision !== 'Approved') {
       return res.status(400).json({ error: 'Certificate is only issued for Approved applications' });
     }
-
-    let cert = db.prepare('SELECT * FROM certificates WHERE application_id = ?').get(appRow.id);
-    if (!cert) {
-      const land = db.prepare('SELECT * FROM lands WHERE id = ?').get(appRow.land_id);
-      const duty = calculateKarnatakaStampDuty({ priceInr: appRow.agreed_price_inr, areaSqft: land?.area_sqft || 0 });
-      const certId = `CERT-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
-      const certHash = '0x' + crypto.createHash('sha256').update(`${certId}:${appRow.id}:${appRow.survey_number}`).digest('hex').slice(0, 40);
-
-      db.prepare(`
-        INSERT INTO certificates (
-          cert_id, application_id, survey_number, buyer_name, seller_name,
-          agreed_price_inr, stamp_duty_inr, registration_fee_inr, cert_hash
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(certId, appRow.id, appRow.survey_number, appRow.buyer_name, appRow.seller_name, appRow.agreed_price_inr, duty.totalStampDuty, duty.registrationFee, certHash);
-
-      cert = db.prepare('SELECT * FROM certificates WHERE cert_id = ?').get(certId);
-    }
-
+    const cert = ensureCertificate(appRow);
     const baseUrl = process.env.APP_BASE_URL || 'http://localhost:5173';
-    const verifyUrl = `${baseUrl}/?cert=${cert.cert_id}`;
+    const verifyUrl = `${baseUrl}/verify/${cert.cert_id}`;
     const pdfBuf = await generateTransferCertificatePdf(cert, verifyUrl);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${cert.cert_id}.pdf"`);
@@ -591,7 +696,7 @@ export function createApp(dbPath) {
   });
 
   // Phase 4: Admin Analytics Summary
-  app.get('/api/analytics', (_req, res) => {
+  app.get('/api/analytics', ...officerOnly, (_req, res) => {
     res.json(getAnalyticsSummary(db));
   });
 
@@ -600,11 +705,19 @@ export function createApp(dbPath) {
     res.json(calculateKarnatakaStampDuty(req.body || {}));
   });
 
+  // Production: serve the built frontend from the same server
+  const distDir = path.resolve(__dirname, '../dist');
+  if (fs.existsSync(path.join(distDir, 'index.html'))) {
+    app.use(express.static(distDir));
+    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+  }
+
   return app;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT || 5000);
+  // In development the Vite proxy expects the API on 5000; hosts like Render/Railway set PORT in production.
+  const port = process.argv.includes('--dev') ? 5000 : Number(process.env.PORT || 5000);
   const app = createApp();
   app.listen(port, () => {
     console.log(`PlotProof API running on http://localhost:${port}`);
