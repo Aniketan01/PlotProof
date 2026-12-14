@@ -3,6 +3,7 @@ import { Calculator, Info } from 'lucide-react';
 import { api } from '../lib/api';
 import { inr, inrShort } from '../lib/format';
 import { Field, Spinner, cx } from './ui';
+import { useTween } from './motion';
 
 const PRESETS = [2500000, 6000000, 12000000, 25000000];
 
@@ -39,6 +40,9 @@ export default function StampDutyCalculator({ compact = false }) {
       ctrl.abort();
     };
   }, [price, area, rate, newFlat, rural]);
+
+  const total = Math.round(useTween(result?.totalPayable || 0, 600));
+  const shares = result?.totalPayable ? [['bg-gold-300', result.baseStampDuty], ['bg-brand-400', result.cess + result.surchargeOnly], ['bg-white', result.registrationFee]] : [];
 
   const rows = result
     ? [
@@ -95,7 +99,10 @@ export default function StampDutyCalculator({ compact = false }) {
           </div>
           {loading && <Spinner className="h-4 w-4 text-brand-300" />}
         </div>
-        <div className="mt-2 font-display text-4xl font-semibold tracking-tight">{result ? inr(result.totalPayable) : '—'}</div>
+        <div className="mt-2 font-display text-4xl font-semibold tracking-tight">{result ? inr(total) : '—'}</div>
+        <div className="mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+          {shares.map(([color, part]) => <div key={color} className={cx('transition-[width] duration-500', color)} style={{ width: `${(part / result.totalPayable) * 100}%` }} />)}
+        </div>
         {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
         <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
           {rows.map(([label, value, note]) => (

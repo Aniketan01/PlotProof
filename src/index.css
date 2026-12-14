@@ -101,7 +101,7 @@
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
 }
 
@@ -164,3 +164,99 @@
 
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* ---------- Motion ----------
+   Starting states are applied only when motion is welcome, so nothing can stay hidden otherwise. */
+.collapse-grid { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.35s; }
+.collapse-grid.is-open { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
+
+.survey-map { pointer-events: none; }
+.hero-map { mask-image: radial-gradient(ellipse 50% 50% at 52% 48%, black 45%, transparent 100%); }
+.closing-map { opacity: 0.5; mask-image: linear-gradient(to left, black 20%, transparent 78%); }
+.panel-map { opacity: 0.42; mask-image: linear-gradient(to left, black, transparent 85%); }
+.map-road { stroke: var(--color-brand-900); }
+.map-home-fill { fill: var(--color-gold-300); fill-opacity: 0.92; }
+.map-home-line { stroke: #fff; stroke-width: 3; }
+.map-home-dot { fill: #fff; }
+.map-home-text { fill: var(--color-brand-950); }
+
+.deed { transform: translateX(-50%) rotate(-2deg); }
+.deed-field { background: color-mix(in srgb, var(--color-brand-100) 60%, transparent); margin-top: 6px; }
+.deed-stamp { position: absolute; right: -44px; bottom: -58px; color: #b3261e; transform: rotate(-14deg); border-radius: 999px; background: rgb(255 254 250 / 0.9); }
+.scan-line { position: absolute; inset-inline: 0; top: 0; height: 56px; opacity: 0; background: linear-gradient(to bottom, transparent, rgb(74 179 143 / 0.35)); border-bottom: 2px solid var(--color-brand-500); }
+@media (min-width: 640px) { .deed { transform: rotate(-3deg); } }
+
+.compare-link { display: block; height: 3px; transform-origin: left; }
+.step-text { transition: opacity 0.4s; }
+.scene-layer > * { zoom: 1.25; }
+.uploading-scan { position: relative; overflow: hidden; }
+.grow-x { transform-origin: left; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal { opacity: 0; transform: translateY(26px); transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+  .reveal.is-seen { opacity: 1; transform: none; }
+
+  .rise { animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+  .stagger > * { animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .stagger > :nth-child(2) { animation-delay: 60ms; }
+  .stagger > :nth-child(3) { animation-delay: 120ms; }
+  .stagger > :nth-child(4) { animation-delay: 180ms; }
+  .stagger > :nth-child(n + 5) { animation-delay: 240ms; }
+  .pop { animation: pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+  .stamp-in { animation: stamp 0.45s cubic-bezier(0.3, 0, 0.2, 1) 0.35s backwards; }
+  .grow-x { animation: grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .slide-step { animation: slide-step 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+
+  /* Hero: title, then map, then deed, scan, matches, stamp */
+  .hero-title > span { animation: hero-line 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .hero-title > span + span { animation-delay: 0.14s; }
+  .hero-in { animation: fade-up 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(var(--i) * 90ms); }
+
+  .map-line { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .survey-map.is-seen .map-line { stroke-dashoffset: 0; transition: stroke-dashoffset 1.3s cubic-bezier(0.6, 0, 0.2, 1) var(--d, 0ms); }
+  .map-fade { opacity: 0; }
+  .survey-map.is-seen .map-fade { opacity: 1; transition: opacity 0.8s var(--d, 0ms); }
+  .map-home-fill { fill-opacity: 0; }
+  .map-home-text, .map-home-dot { opacity: 0; }
+  .map-home-line { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .survey-map.is-seen .map-home-line { animation: draw 0.7s ease-out 2.9s forwards; }
+  .survey-map.is-seen .map-home-fill { animation: fill-in 0.6s ease-out 3.4s forwards; }
+  .survey-map.is-seen .map-home-text, .survey-map.is-seen .map-home-dot { animation: fade-in 0.4s ease-out 3.5s forwards; }
+
+  .deed { animation: deed-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.7s backwards; }
+  .scan-line { animation: scan 1.9s cubic-bezier(0.45, 0, 0.55, 1) 1.7s; }
+  .deed-field { animation: field-on 0.35s ease-out backwards; animation-delay: calc(2.1s + var(--i) * 0.3s); }
+  .deed-note { animation: note-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(2.25s + var(--i) * 0.3s); }
+  .deed-stamp { animation: stamp 0.4s cubic-bezier(0.3, 0, 0.2, 1) 4s backwards; }
+  .replay { animation: fade-in 0.5s 4.6s backwards; }
+
+  /* Steps: parts arrive one after another when their scene is on */
+  .scene-layer { opacity: 0; transition: opacity 0.35s; }
+  .scene-layer.is-on { opacity: 1; transition-delay: 0.1s; }
+  .scene-panel .part { opacity: 0; transform: translateY(var(--y, 20px)) scale(var(--s, 1)); }
+  .scene-panel.is-on .part { opacity: 1; transform: translateY(0) rotate(var(--r, 0deg)); transition: opacity 0.5s, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: calc(0.15s + var(--i) * 0.13s); }
+  .scene-panel .tick { transform: scale(0); }
+  .scene-panel.is-on .tick { transform: scale(1); transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) calc(0.35s + var(--i) * 0.28s); }
+  .scene-panel .compare-link { transform: scaleX(0); }
+  .scene-panel.is-on .compare-link { transform: scaleX(1); transition: transform 0.35s ease-out calc(0.55s + var(--i) * 0.2s); }
+
+  .uploading-scan::after { content: ''; position: absolute; inset-inline: 0; top: 0; height: 45%; pointer-events: none; background: linear-gradient(to bottom, transparent, rgb(39 152 116 / 0.16)); border-bottom: 2px solid var(--color-brand-500); animation: scan-loop 1.5s ease-in-out infinite alternate; }
+}
+@media (prefers-reduced-motion: reduce) { .scene-layer:not(.is-on) { opacity: 0; } }
+@media (min-width: 1024px) { .step-text { opacity: 0.38; } .step-text.is-active { opacity: 1; } }
+
+@keyframes hero-line { from { opacity: 0; transform: translateY(0.45em); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(-20% 0 -20% 0); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fill-in { to { fill-opacity: 0.92; } }
+@keyframes deed-in { from { opacity: 0; translate: 0 90px; rotate: 9deg; } }
+@keyframes scan { 0% { opacity: 1; top: -56px; } 92% { opacity: 1; } 100% { opacity: 0; top: 100%; } }
+@keyframes scan-loop { from { top: -45%; } to { top: 100%; } }
+@keyframes field-on { from { background-color: transparent; } }
+@keyframes note-in { from { opacity: 0; transform: translateX(12px); } }
+@keyframes stamp { from { opacity: 0; scale: 2.1; } 70% { opacity: 1; scale: 0.94; } to { scale: 1; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.3); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes slide-step { from { opacity: 0; transform: translateX(22px); } }
+
+.nav-link::after { content: ''; position: absolute; inset-inline: 12px; bottom: 3px; height: 2px; border-radius: 2px; background: var(--color-brand-500); transform: scaleX(0); transform-origin: right; transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.nav-link:hover::after, .nav-link:focus-visible::after { transform: scaleX(1); transform-origin: left; }

@@ -25,7 +25,7 @@ export default function Properties({ lands, navigate, user }) {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
             <input className="input pl-10" placeholder="Search number, place or owner" aria-label="Search properties" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {list.map((l) => (
               <div key={l.id} className="card flex flex-col p-5">
                 <div className="flex items-start justify-between gap-2">

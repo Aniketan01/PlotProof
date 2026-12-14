@@ -125,7 +125,7 @@ export default function Portal({ path, navigate, user, onUser }) {
       </div>
 
       <div className="min-w-0 px-4 py-8 sm:px-8 lg:py-10">
-        <div className="mx-auto max-w-6xl animate-fade-in" key={path.split('/').slice(0, 3).join('/')}>{content}</div>
+        <div className="mx-auto max-w-6xl animate-fade-up" key={path.split('/').slice(0, 3).join('/')}>{content}</div>
       </div>
     </div>
   );

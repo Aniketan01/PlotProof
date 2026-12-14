@@ -53,7 +53,7 @@ export default function CertificateVerifyPage({ certId, navigate }) {
           {cert && (
             <div className="relative overflow-hidden rounded-3xl border border-line bg-surface shadow-[var(--shadow-lift)] animate-scale-in">
               <div className="flex items-center gap-4 bg-brand-900 px-6 py-5 text-white dark:bg-brand-950">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/25"><ShieldCheck className="h-7 w-7 text-brand-200" /></div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/25"><ShieldCheck className="stamp-in h-7 w-7 text-brand-200" /></div>
                 <div>
                   <div className="text-lg font-semibold">{cert.sample ? 'Sample certificate' : 'Genuine and still valid'}</div>
                   <div className="text-sm text-brand-100/80">{cert.sample ? 'Made for demonstration. It does not describe a real property.' : 'Issued by PlotProof. Its digital signature matches.'}</div>

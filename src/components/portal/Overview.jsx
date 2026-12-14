@@ -1,11 +1,13 @@
 import React from 'react';
 import { ArrowRight, FileCheck2, Plus, Clock, CheckCircle2, XCircle, ClipboardCheck, Upload, KeyRound, ScanSearch, BadgeCheck, AlertTriangle } from 'lucide-react';
 import { Alert, Badge, EmptyState, ProgressBar, Skeleton, cx } from '../ui';
+import { SurveyMap, useTween } from '../motion';
 import { appStatus } from '../../lib/docs';
 import { progressOf } from '../../lib/progress';
 import { greetingName, inrShort, timeAgo } from '../../lib/format';
 
 function Stat({ icon: Icon, label, value, tone = 'brand' }) {
+  const shown = Math.round(useTween(value, 700, 0));
   const tones = {
     brand: 'bg-brand-50 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300',
     amber: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
@@ -15,7 +17,7 @@ function Stat({ icon: Icon, label, value, tone = 'brand' }) {
   return (
     <div className="card p-5">
       <div className={cx('flex h-9 w-9 items-center justify-center rounded-xl', tones[tone])}><Icon className="h-[18px] w-[18px]" /></div>
-      <div className="mt-4 font-display text-3xl font-semibold text-ink">{value}</div>
+      <div className="mt-4 font-display text-3xl font-semibold text-ink">{shown}</div>
       <div className="mt-0.5 text-sm text-muted">{label}</div>
     </div>
   );
@@ -82,7 +84,7 @@ export default function Overview({ user, apps, navigate, loadError }) {
       {/* Next step hero */}
       {!isOfficer && latest && (
         <div className="relative overflow-hidden rounded-3xl bg-brand-900 p-6 text-white sm:p-8 dark:bg-brand-950 dark:ring-1 dark:ring-brand-800">
-          <div className="grid-bg absolute inset-0 opacity-25 [mask-image:linear-gradient(to_left,black,transparent)]" />
+          <SurveyMap className="panel-map absolute inset-0 h-full w-full text-brand-300" labels={false} highlight={false} />
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-xl">
               <div className="text-xs font-semibold uppercase tracking-wider text-brand-300">Your next step · {latest.survey_number}</div>
@@ -93,7 +95,7 @@ export default function Overview({ user, apps, navigate, loadError }) {
               Continue <ArrowRight className="h-4 w-4" />
             </button>
           </div>
-          <div className="relative mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="stagger relative mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {latestProgress.steps.map((s, i) => (
               <div key={s.key} className={cx('rounded-xl border px-3.5 py-3', s.done ? 'border-brand-500/40 bg-brand-500/15' : 'border-white/10 bg-white/5')}>
                 <div className="flex items-center gap-2 text-sm font-semibold">
@@ -108,7 +110,7 @@ export default function Overview({ user, apps, navigate, loadError }) {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat icon={FileCheck2} label={isOfficer ? 'Total applications' : 'Your verifications'} value={apps.length} />
         <Stat icon={Clock} tone="sky" label={isOfficer ? 'Awaiting review' : 'In progress'} value={count((a) => a.decision === 'Needs Review' || (!isOfficer && a.decision === 'Pending'))} />
         <Stat icon={CheckCircle2} label="Approved" value={count((a) => a.decision === 'Approved')} />

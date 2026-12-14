@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Mail, Lock, User, Phone, ShieldCheck, CheckCircle2, Home, Store, Sparkles, ArrowLeft, Smartphone } from 'lucide-react';
 import { api } from '../lib/api';
 import { Alert, Button, Field, Logo, OtpInput, Tabs, cx } from './ui';
+import { SurveyMap } from './motion';
 
 const DEMO = [
   { role: 'Buyer', email: 'anand.verma@citizen.in', password: 'CitizenPass@2026' },
@@ -154,13 +155,13 @@ export default function AuthPage({ demo, mode, navigate, onAuthenticated }) {
     <div className="min-h-[calc(100vh-4rem)] lg:grid lg:grid-cols-2">
       {/* Left brand panel */}
       <aside className="relative hidden overflow-hidden bg-brand-900 p-12 text-white lg:flex lg:flex-col lg:justify-between dark:bg-brand-950">
-        <div className="grid-bg absolute inset-0 opacity-30 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+        <SurveyMap className="panel-map absolute inset-0 h-full w-full text-brand-300" labels={false} highlight={false} />
         <div className="relative">
           <span className="badge border-white/15 bg-white/10 text-brand-100"><ShieldCheck className="h-3.5 w-3.5" /> Independent property checks</span>
           <h2 className="mt-8 max-w-md font-display text-4xl leading-tight font-semibold text-white">
             Every document checked. Every step explained.
           </h2>
-          <ul className="mt-10 space-y-5">
+          <ul className="stagger mt-10 space-y-5">
             {[
               ['Guided from start to finish', 'We always show you the next step, in plain words.'],
               ['A person makes every decision', 'The system compares your papers. An officer checks official records.'],
@@ -181,7 +182,7 @@ export default function AuthPage({ demo, mode, navigate, onAuthenticated }) {
 
       {/* Form */}
       <div className="flex items-start justify-center px-5 py-10 sm:items-center sm:py-16">
-        <div className="w-full max-w-[440px] animate-fade-up">
+        <div key={twoFa ? '2fa' : otpStage ? 'otp' : mode} className="slide-step w-full max-w-[440px]">
           <div className="mb-8 lg:hidden"><Logo /></div>
 
           {(otpStage || twoFa) && (

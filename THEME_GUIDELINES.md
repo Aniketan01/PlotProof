@@ -20,6 +20,13 @@ Calm, trustworthy and premium — closer to a private bank than a government for
 - Feedback: `useToast()` for results of actions, `<Alert>` for persistent messages, `<Modal>` for confirmations. Never use `alert()`.
 - Empty and loading states: `<EmptyState>` and `<Skeleton>` — no blank screens.
 
+## Motion
+The survey map is the signature: use `<SurveyMap>` for dark panels. Building blocks live in `src/components/motion.jsx`.
+- `<Reveal>` brings content in once when scrolled to. `<Collapse>` opens and closes panels. `useTween()` moves numbers.
+- Classes: `.stagger` (children arrive in turn), `.pop` (a tick appears), `.stamp-in` (a certificate lands), `.slide-step` (next step in a form).
+- Motion must mean something: scanning, matching, stamping, moving to the next step. Nothing loops except while work is in progress.
+- Everything stays visible and still when the device asks for reduced motion. Keep starting states inside the `no-preference` block in `index.css`.
+
 ## Writing
 - Plain language. Say what happened and what to do next (“Upload 3 more documents”), not system jargon.
 - Each screen should make the next step obvious.

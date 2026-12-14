@@ -80,7 +80,7 @@ export default function NewVerificationModal({ open, onClose, lands, user, onCre
   return (
     <Modal open={open} onClose={onClose} size="lg" {...view} footer={footer}>
       {step === 'pick' && (
-        <div className="space-y-2">
+        <div className="slide-step space-y-2">
           {lands.map((l) => (
             <button key={l.id} onClick={() => setLandId(l.id)} aria-pressed={landId === l.id} className={cx(option(landId === l.id), 'flex items-start gap-3')}>
               <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
@@ -96,7 +96,7 @@ export default function NewVerificationModal({ open, onClose, lands, user, onCre
       )}
 
       {step === 'kind' && (
-        <div className="space-y-2">
+        <div className="slide-step space-y-2">
           {PROPERTY_CATEGORIES.map((c) => (
             <button key={c.key} onClick={() => setProp({ ...prop, category: c.key })} aria-pressed={prop.category === c.key} className={option(prop.category === c.key)}>
               <span className="block font-semibold text-ink">{c.label}</span>
@@ -107,7 +107,7 @@ export default function NewVerificationModal({ open, onClose, lands, user, onCre
       )}
 
       {step === 'property' && (
-        <div className="space-y-5">
+        <div className="slide-step space-y-5">
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label={prop.category === 'agricultural' ? 'Survey number' : 'Survey or property number'} hint={prop.category === 'agricultural' ? 'With the hissa, e.g. 45/2' : 'As printed on the Khata'} htmlFor="p-no"><input id="p-no" className="input" value={prop.surveyNumber} onChange={setP('surveyNumber')} /></Field>
             <Field label="Size" hint={isVillage ? 'e.g. 2 acres 10 guntas' : 'e.g. 1,200 sq.ft'} htmlFor="p-area"><input id="p-area" className="input" value={prop.area} onChange={setP('area')} /></Field>
@@ -125,7 +125,7 @@ export default function NewVerificationModal({ open, onClose, lands, user, onCre
       )}
 
       {step === 'sale' && (
-        <div className="space-y-5">
+        <div className="slide-step space-y-5">
           {land && <div className="rounded-xl bg-subtle p-4 text-sm"><div className="font-semibold text-ink">{land.survey_number} · {land.location}</div><div className="mt-1 text-muted">Owner: {land.current_owner}</div></div>}
           <Field label="Agreed sale price" hint={sale.price ? inrShort(sale.price) : 'In rupees, as in your sale agreement'} htmlFor="s-price">
             <input id="s-price" className="input" inputMode="numeric" value={sale.price} onChange={(e) => setSale({ ...sale, price: e.target.value.replace(/\D/g, '') })} />

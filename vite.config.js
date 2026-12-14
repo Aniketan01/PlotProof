@@ -9,6 +9,7 @@ export default defineConfig({
     react()
   ],
   server: {
+    strictPort: true, // never move to another port silently
     proxy: {
       '/api': {
         target: 'http://localhost:5000',

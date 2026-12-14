@@ -78,7 +78,7 @@ export default function Navbar({ path, navigate, user, onLogout }) {
         {!isPortal && (
           <nav className="hidden items-center gap-1 lg:flex">
             {links.map((l) => (
-              <button key={l.to} onClick={() => navigate(l.to)} className="rounded-lg px-3 py-2 text-sm font-medium text-body transition hover:bg-subtle hover:text-ink">
+              <button key={l.to} onClick={() => navigate(l.to)} className="nav-link relative px-3 py-2 text-sm font-medium text-body transition-colors hover:text-ink">
                 {l.label}
               </button>
             ))}
@@ -111,10 +111,10 @@ export default function Navbar({ path, navigate, user, onLogout }) {
 
           <button
             onClick={() => setDark((v) => !v)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-body hover:bg-subtle"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-body hover:bg-subtle max-[359px]:hidden"
             aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {dark ? <Sun key="sun" className="pop h-4 w-4" /> : <Moon key="moon" className="pop h-4 w-4" />}
           </button>
 
           {user ? (
@@ -162,7 +162,7 @@ export default function Navbar({ path, navigate, user, onLogout }) {
       </div>
 
       {mobileOpen && !isPortal && (
-        <div className="border-t border-line bg-surface px-5 pt-2 pb-5 lg:hidden animate-fade-in">
+        <div className="stagger border-t border-line bg-surface px-5 pt-2 pb-5 lg:hidden">
           {links.map((l) => (
             <button key={l.to} onClick={() => { setMobileOpen(false); navigate(l.to); }} className="block w-full rounded-lg px-2 py-3 text-left text-[15px] font-medium text-ink hover:bg-subtle">
               {l.label}

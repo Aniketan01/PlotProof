@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, AlertTriangle, XCircle, Info, X, Loader2 } from 'lucide-react';
+import { useTween } from './motion';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 export { cx };
@@ -108,6 +109,7 @@ export function ScoreRing({ score = 0, size = 96, stroke = 9, label = 'score' })
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const color = value >= 80 ? '#1f8a68' : value >= 60 ? '#d97706' : '#e11d48';
+  const shown = useTween(value, 1100, 0);
   return (
     <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -121,12 +123,12 @@ export function ScoreRing({ score = 0, size = 96, stroke = 9, label = 'score' })
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}
-          strokeDashoffset={c - (value / 100) * c}
-          style={{ transition: 'stroke-dashoffset 0.9s cubic-bezier(0.22,1,0.36,1)' }}
+          strokeDashoffset={c - (shown / 100) * c}
+          opacity={shown < 0.5 ? 0 : 1}
         />
       </svg>
       <div className="absolute text-center">
-        <div className="font-display font-semibold leading-none text-ink" style={{ fontSize: size * 0.27 }}>{value}%</div>
+        <div className="font-display font-semibold leading-none text-ink" style={{ fontSize: size * 0.27 }}><span aria-hidden="true">{Math.round(shown)}%</span><span className="sr-only">{value}%</span></div>
         {size >= 80 && <div className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-muted">{label}</div>}
       </div>
     </div>
@@ -137,7 +139,7 @@ export function ProgressBar({ value = 0, tone = 'brand', className = '' }) {
   const color = { brand: 'bg-brand-600', success: 'bg-emerald-500', warning: 'bg-amber-500', danger: 'bg-rose-500' }[tone];
   return (
     <div className={cx('h-2 w-full overflow-hidden rounded-full bg-subtle', className)}>
-      <div className={cx('h-full rounded-full transition-all duration-700', color)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+      <div className={cx('grow-x h-full rounded-full transition-[width] duration-700', color)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
 }
@@ -317,17 +319,34 @@ export function PageHeader({ eyebrow, title, description, actions }) {
 }
 
 export function Tabs({ tabs, value, onChange, className = '' }) {
+  const box = useRef(null);
+  const [pill, setPill] = useState(null);
+  // The highlight slides to the chosen tab
+  useLayoutEffect(() => {
+    const el = box.current;
+    const measure = () => {
+      const on = el.querySelector('[aria-selected="true"]');
+      if (on) setPill({ left: on.offsetLeft, width: on.offsetWidth });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value, tabs.length]);
+
   return (
-    <div className={cx('inline-flex rounded-xl border border-line bg-subtle p-1', className)} role="tablist">
+    <div ref={box} className={cx('relative inline-flex max-w-full rounded-xl border border-line bg-subtle p-1', className)} role="tablist">
+      {pill && <span aria-hidden="true" className="absolute inset-y-1 rounded-lg bg-surface shadow-sm transition-[left,width] duration-300 ease-out" style={pill} />}
       {tabs.map((t) => (
         <button
           key={t.value}
+          type="button"
           role="tab"
           aria-selected={value === t.value}
           onClick={() => onChange(t.value)}
           className={cx(
-            'flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition',
-            value === t.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+            'relative flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors',
+            value === t.value ? 'text-ink' : 'text-muted hover:text-ink'
           )}
         >
           {t.icon && <t.icon className="h-4 w-4" />}

@@ -75,7 +75,7 @@ export default function OfficialChecks({ app, refresh }) {
           return (
             <li key={c.key} className="py-4">
               <div className="flex items-start gap-3">
-                <Icon className={cx('mt-0.5 h-5 w-5 shrink-0', saved?.status === 'pass' ? 'text-brand-600' : saved?.status === 'fail' ? 'text-rose-600' : 'text-muted')} />
+                <Icon key={saved?.status || 'todo'} className={cx('mt-0.5 h-5 w-5 shrink-0', saved && 'pop', saved?.status === 'pass' ? 'text-brand-600' : saved?.status === 'fail' ? 'text-rose-600' : 'text-muted')} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-ink">{c.label}</div>
                   <p className="mt-0.5 text-sm text-muted">{c.why}</p>

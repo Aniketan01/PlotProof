@@ -8,6 +8,7 @@ import { DOC_BY_KEY, appStatus, optionalFor, requiredFor, riskTone, scoreTone } 
 import { progressOf } from '../../lib/progress';
 import { formatDate, inr, timeAgo } from '../../lib/format';
 import { Alert, Badge, Button, EmptyState, Field, OtpInput, PageHeader, ProgressBar, ScoreRing, Skeleton, Tabs, cx, useToast } from '../ui';
+import { Collapse } from '../motion';
 import { AppRow } from './Overview';
 import NewVerificationModal from './NewVerificationModal';
 
@@ -35,6 +36,7 @@ function DocSlot({ doc, uploaded, breakdown, requested, uploading, onUpload, rea
     <div
       className={cx(
         'flex flex-col rounded-2xl border bg-surface transition',
+        uploading && 'uploading-scan',
         requested ? 'border-amber-300 dark:border-amber-800' : drag ? 'border-brand-400 ring-4 ring-brand-500/10' : 'border-line'
       )}
       onDragOver={(e) => { if (readOnly) return; e.preventDefault(); setDrag(true); }}
@@ -82,13 +84,13 @@ function DocSlot({ doc, uploaded, breakdown, requested, uploading, onUpload, rea
           </label>
         )}
       </div>
-      {open && (
-        <div className="space-y-2 border-t border-line bg-subtle/50 px-4 py-3 text-[13px] leading-relaxed animate-fade-in">
+      <Collapse open={open}>
+        <div className="space-y-2 border-t border-line bg-subtle/50 px-4 py-3 text-[13px] leading-relaxed">
           <p><span className="font-semibold text-ink">What it is: </span><span className="text-muted">{doc.what}</span></p>
           <p><span className="font-semibold text-ink">Where to get it: </span><span className="text-muted">{doc.where}</span></p>
           <p className="text-muted">Accepted: PDF, JPG or PNG up to 10 MB. You can also drag a file onto this card.</p>
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
@@ -104,7 +106,7 @@ function StepCard({ n, title, subtitle, done, active, icon: Icon, right, childre
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold',
           done ? 'bg-brand-600 text-white' : active ? 'bg-brand-900 text-white dark:bg-brand-500' : 'bg-subtle text-muted'
         )}>
-          {done ? <CheckCircle2 className="h-5 w-5" /> : n}
+          {done ? <CheckCircle2 className="pop h-5 w-5" /> : n}
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold">{Icon && <Icon className="h-4.5 w-4.5 text-muted" />}{title}</h2>
@@ -427,7 +429,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
           <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-muted">Certificate ID</div>
-              <div className="mt-1 font-mono text-lg font-semibold text-ink">{cert.cert_id}</div>
+              <div className="mt-1 flex items-center gap-3"><BadgeCheck className="stamp-in h-9 w-9 text-brand-600" /><span className="font-mono text-lg font-semibold text-ink">{cert.cert_id}</span></div>
               <p className="mt-2 text-sm text-muted">Anyone can confirm this certificate is genuine using the link below or by scanning the QR code on the PDF.</p>
               <div className="mt-4 flex max-w-xl items-center gap-2 rounded-xl border border-line bg-subtle/60 p-1.5 pl-3">
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-body">{verifyUrl}</span>
