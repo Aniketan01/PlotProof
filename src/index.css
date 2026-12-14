@@ -260,3 +260,6 @@
 
 .nav-link::after { content: ''; position: absolute; inset-inline: 12px; bottom: 3px; height: 2px; border-radius: 2px; background: var(--color-brand-500); transform: scaleX(0); transform-origin: right; transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .nav-link:hover::after, .nav-link:focus-visible::after { transform: scaleX(1); transform-origin: left; }
+
+.evidence-mark { position: absolute; border-radius: 4px; border: 2px solid #b45309; background: rgb(250 204 21 / 0.35); mix-blend-mode: multiply; scroll-margin: 30vh; }
+@media (prefers-reduced-motion: no-preference) { .evidence-mark { transform-origin: left; animation: grow-x 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.25s backwards; } }

@@ -55,7 +55,8 @@ export function decryptBuffer(data) {
 }
 
 const certPayload = (c) => Buffer.from(JSON.stringify([
-  c.cert_id, c.application_id, c.survey_number, c.buyer_name, c.seller_name, Number(c.agreed_price_inr), Number(c.stamp_duty_inr), Number(c.registration_fee_inr), c.issued_at
+  c.cert_id, c.application_id, c.survey_number, c.buyer_name, c.seller_name, Number(c.agreed_price_inr), Number(c.stamp_duty_inr), Number(c.registration_fee_inr), c.issued_at,
+  ...(c.expires_at ? [c.expires_at] : [])
 ]));
 
 export const signCertificate = (cert) => crypto.sign(null, certPayload(cert), signingKey()).toString('base64');

@@ -4,12 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanText, randomId } from '../app.js';
-import { DISTRICTS, CHECK_STATUSES, categoryLabel, isCategory, isDocAllowed, officialChecks, outstandingChecks, requiredDocs } from '../../shared/propertyRules.js';
+import { DISTRICTS, CHECK_STATUSES, SOURCE_STATUSES, categoryLabel, isCategory, isDocAllowed, officialChecks, outstandingChecks, requiredDocs, DOC_LABELS } from '../../shared/propertyRules.js';
 import { checkImageQuality } from '../services/imageQuality.js';
-import { runOcrOnBuffer } from '../services/ocrService.js';
-import { extractFieldsFromText } from '../services/dataExtractor.js';
+import { readDocument, renderDocumentPage } from '../services/documentReader.js';
+import { inspectAuthenticity } from '../services/authenticity.js';
+import { HOW, collectFlags, compareDocuments, examineOwnership } from '../services/comparison.js';
+import { scanForMalware } from '../services/malwareScan.js';
+import { parseFlexibleDate } from '../services/fraudRules.js';
 import { evaluateApplicationVerification } from '../services/verificationEngine.js';
-import { validateFileUpload, computeSha256, extractPdfMetadataHints } from '../services/fileValidator.js';
+import { validateFileUpload, computeSha256 } from '../services/fileValidator.js';
 import { sendStatusNotification } from '../services/notificationService.js';
 import { calculateKarnatakaStampDuty } from '../services/stampDuty.js';
 import { generateVerificationReportPdf, generateTransferCertificatePdf } from '../services/pdfService.js';
@@ -19,6 +22,9 @@ import { sendSms } from '../services/smsService.js';
 
 const UPLOADS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../uploads');
 const MOBILE = /^[6-9]\d{9}$/;
+// Records change, so a certificate is only good for a while
+const CERT_DAYS = Number(process.env.CERT_VALID_DAYS || 90);
+const stamp = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 19).replace('T', ' ');
 const removeFile = (file) => file && fs.rmSync(file, { force: true });
 
 /** Properties, applications, documents, officer decisions and certificates. */
@@ -76,11 +82,47 @@ export function applicationRoutes(ctx) {
   const ownApp = [...auth, loadApplication];
   const officerApp = [...officerOnly, loadApplication];
 
+  const docsOf = (id) => db.prepare('SELECT * FROM application_documents WHERE application_id = ?').all(id).map((d) => ({
+    ...d,
+    extracted: JSON.parse(d.extracted_json || '{}'),
+    evidence: JSON.parse(d.evidence_json || '{}'),
+    quality: JSON.parse(d.quality_json || '{}'),
+    tamper_hints: JSON.parse(d.tamper_hints_json || '[]')
+  }));
+  const linksOf = (id) => db.prepare('SELECT * FROM ownership_links WHERE application_id = ?').all(id);
+
+  /** Everything worked out from the papers as they are right now. */
+  const examine = (a, land) => {
+    const docs = docsOf(a.id);
+    const ownership = examineOwnership(linksOf(a.id), a.seller_name);
+    const comparison = compareDocuments(a, land, docs);
+    const reviews = JSON.parse(a.flag_reviews_json || '{}');
+    const flags = collectFlags(db, a, land, docs, ownership, comparison).map((f) => ({ ...f, review: reviews[f.key] || null }));
+    return { docs, ownership, comparison, flags };
+  };
+
+  const approvalBlockers = (a, land, x) => {
+    const needed = requiredDocs(land?.category);
+    const open = x.flags.filter((f) => !f.review).length;
+    return [
+      ...(a.seller_consent ? [] : ['Seller has not confirmed the sale']),
+      ...(a.auto_result ? [] : ['Buyer has not run the check on the latest papers']),
+      ...needed.filter((d) => !x.docs.some((h) => h.doc_type === d.key)).map((d) => `Missing paper: ${d.label}`),
+      ...(open ? [`${open} warning${open > 1 ? 's' : ''} not explained yet`] : []),
+      ...x.docs.filter((h) => h.source_status === 'suspicious').map((h) => `Marked suspicious: ${DOC_LABELS[h.doc_type]}`),
+      ...needed.filter((d) => x.docs.some((h) => h.doc_type === d.key && !h.source_status)).map((d) => `Not confirmed as genuine: ${d.label}`),
+      ...(x.ownership.chain.length ? [] : ['Ownership history is empty']),
+      ...outstandingChecks(land?.category, JSON.parse(a.official_checks_json || '{}')).map((label) => `Official check open: ${label}`)
+    ];
+  };
+
   const presentApplication = (a, user) => {
     const isOfficer = user.role === 'officer';
     const phone = a.seller_phone || '';
+    const land = db.prepare('SELECT * FROM lands WHERE id = ?').get(a.land_id);
+    const x = examine(a, land);
     return {
-      id: a.id, land_id: a.land_id, category: db.prepare('SELECT category FROM lands WHERE id = ?').get(a.land_id)?.category || null,
+      id: a.id, land_id: a.land_id, category: land?.category || null,
       survey_number: a.survey_number, buyer_name: a.buyer_name, seller_name: a.seller_name,
       seller_phone_hint: phone ? `******${phone.slice(-4)}` : '', agreed_price_inr: a.agreed_price_inr,
       status: a.status, decision: a.decision, auto_result: a.auto_result, confidence_score: a.confidence_score,
@@ -91,14 +133,20 @@ export function applicationRoutes(ctx) {
       doc_breakdown: JSON.parse(a.doc_breakdown_json || '{}'),
       risk_signals: JSON.parse(a.risk_signals_json || '[]'),
       requested_docs: JSON.parse(a.requested_docs_json || '[]'),
+      comparison: x.comparison,
+      flags: x.flags,
+      ownership: x.ownership,
+      blockers: isOfficer && a.decision !== 'Approved' ? approvalBlockers(a, land, x) : [],
+      history: db.prepare('SELECT * FROM decision_records WHERE application_id = ? ORDER BY id DESC').all(a.id).map((h) => ({
+        id: h.id, action: h.action, officer_name: h.officer_name, reason: h.reason, created_at: h.created_at,
+        intact: computeSha256(Buffer.from(h.snapshot_json)) === h.snapshot_hash, snapshot: JSON.parse(h.snapshot_json)
+      })),
       comments: db.prepare('SELECT * FROM application_comments WHERE application_id = ? ORDER BY id ASC').all(a.id),
-      documents: db.prepare('SELECT * FROM application_documents WHERE application_id = ?').all(a.id).map((d) => ({
+      documents: x.docs.map((d) => ({
         id: d.id, doc_type: d.doc_type, file_name: d.file_name, has_file: !!d.file_path, mime_type: d.mime_type, sha256_hash: d.sha256_hash,
-        ocr_lang: d.ocr_lang, duplicate_hash_flag: d.duplicate_hash_flag, created_at: d.created_at,
-        ocr_text: isOfficer ? d.ocr_text : undefined,
-        extracted: JSON.parse(d.extracted_json || '{}'),
-        quality: JSON.parse(d.quality_json || '{}'),
-        tamper_hints: JSON.parse(d.tamper_hints_json || '[]')
+        pages: d.page_count || 1, ocr_lang: d.ocr_lang, read_confidence: Math.round(d.confidence_score || 0), duplicate_hash_flag: d.duplicate_hash_flag, created_at: d.created_at,
+        has_signature: !!d.has_signature, source_status: d.source_status, source_note: isOfficer ? d.source_note : undefined, source_by: d.source_by, source_at: d.source_at,
+        ocr_text: isOfficer ? d.ocr_text : undefined, extracted: d.extracted, quality: d.quality, tamper_hints: d.tamper_hints
       }))
     };
   };
@@ -140,25 +188,27 @@ export function applicationRoutes(ctx) {
     const buf = req.file.buffer;
     const isImage = req.file.mimetype.startsWith('image/');
     const quality = isImage ? await checkImageQuality(buf) : { ok: true, warnings: [], metrics: {} };
-    const ocr = await runOcrOnBuffer(buf, req.file.originalname, req.body.lang || 'auto');
+    if ((await scanForMalware(buf)).infected) {
+      audit(req, 'UNSAFE_FILE_REFUSED', a.id, docType);
+      return res.status(422).json({ error: 'The safety scan found a virus in this file, so we did not save it.' });
+    }
+    const reading = await readDocument(buf, req.file.originalname, req.body.lang || 'auto');
 
-    if (['buyer_id', 'seller_id'].includes(docType) && containsAadhaar(ocr.text)) {
+    if (['buyer_id', 'seller_id'].includes(docType) && (containsAadhaar(reading.text) || containsAadhaar(reading.layerText))) {
       return res.status(422).json({ error: 'This shows a full Aadhaar number, so we did not save it. Please download “Masked Aadhaar” from myaadhaar.uidai.gov.in and upload that, or use a PAN card.' });
     }
-    const ocrText = maskAadhaarInText(ocr.text);
-    const extracted = extractFieldsFromText(ocrText);
+    const ocrText = maskAadhaarInText(reading.text);
+    const { extracted, evidence } = reading;
+    const { hints, signed } = inspectAuthenticity({ buffer: buf, isImage, reading });
     const sha = computeSha256(buf);
     const duplicate = db.prepare('SELECT id FROM application_documents WHERE sha256_hash = ? AND application_id != ?').get(sha, a.id);
-    const pdfInfo = isImage ? { metadata: {}, hints: [] } : extractPdfMetadataHints(buf);
 
     const stored = path.join(UPLOADS_DIR, `${crypto.randomUUID()}.enc`);
     fs.writeFileSync(stored, encryptBuffer(buf), { mode: 0o600 });
     const old = db.prepare('SELECT file_path FROM application_documents WHERE application_id = ? AND doc_type = ?').all(a.id, docType);
 
-    // New papers make the earlier result, and the officer's comparison with originals, out of date.
+    // A new paper makes the earlier result out of date, and starts unconfirmed.
     const requested = JSON.parse(a.requested_docs_json || '[]').filter((d) => d !== docType);
-    const checks = JSON.parse(a.official_checks_json || '{}');
-    delete checks.originals;
 
     db.exec('BEGIN');
     try {
@@ -166,15 +216,16 @@ export function applicationRoutes(ctx) {
       db.prepare(`
         INSERT INTO application_documents (
           application_id, doc_type, file_name, file_path, mime_type, file_size, sha256_hash, ocr_lang, ocr_text, extracted_json, quality_json,
-          pdf_metadata_json, tamper_hints_json, duplicate_hash_flag, confidence_score, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Uploaded')
+          tamper_hints_json, duplicate_hash_flag, confidence_score, evidence_json, page_count, doc_number, has_signature, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Uploaded')
       `).run(
-        a.id, docType, cleanText(req.file.originalname, 160), stored, isImage ? req.file.mimetype : 'application/pdf', req.file.size, sha, ocr.lang, ocrText,
-        JSON.stringify(extracted), JSON.stringify(quality), JSON.stringify(pdfInfo.metadata), JSON.stringify(pdfInfo.hints), duplicate ? 1 : 0, ocr.confidence
+        a.id, docType, cleanText(req.file.originalname, 160), stored, isImage ? req.file.mimetype : 'application/pdf', req.file.size, sha, reading.lang, ocrText,
+        JSON.stringify(extracted), JSON.stringify(quality), JSON.stringify(hints), duplicate ? 1 : 0, reading.confidence,
+        JSON.stringify(evidence), reading.pages, extracted.docNumber, signed ? 1 : 0
       );
       db.prepare(`
-        UPDATE applications SET auto_result = NULL, decision = 'Pending', status = ?, requested_docs_json = ?, official_checks_json = ?, updated_at = datetime('now') WHERE id = ?
-      `).run(requested.length ? 'More Documents Requested' : 'Submitted', JSON.stringify(requested), JSON.stringify(checks), a.id);
+        UPDATE applications SET auto_result = NULL, decision = 'Pending', status = ?, requested_docs_json = ?, updated_at = datetime('now') WHERE id = ?
+      `).run(requested.length ? 'More Documents Requested' : 'Submitted', JSON.stringify(requested), a.id);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -215,14 +266,42 @@ export function applicationRoutes(ctx) {
 
     const docs = db.prepare('SELECT * FROM application_documents WHERE application_id = ?').all(a.id);
     const result = evaluateApplicationVerification(a, req.land, docs, { db });
-    const autoResult = { Approved: 'Passed', Rejected: 'Issues' }[result.decision] || 'Review';
+    const { flags } = examine(a, req.land);
+    const missing = result.reasons.filter((r) => r.endsWith(' missing'));
+    const autoResult = flags.length || missing.length ? 'Issues' : result.decision === 'Approved' ? 'Passed' : 'Review';
+    const reasons = [...missing, ...flags.map((f) => f.text)];
     db.prepare(`
       UPDATE applications SET status = 'Needs Review', decision = 'Needs Review', auto_result = ?, confidence_score = ?, risk_level = ?, risk_score = ?,
         risk_signals_json = ?, rejection_reasons_json = ?, doc_breakdown_json = ?, updated_at = datetime('now') WHERE id = ?
-    `).run(autoResult, result.overallScore, result.riskLevel, result.riskScore, JSON.stringify(result.riskSignals), JSON.stringify(result.reasons), JSON.stringify(result.docBreakdown), a.id);
+    `).run(autoResult, result.overallScore, result.riskLevel, result.riskScore, JSON.stringify(result.riskSignals), JSON.stringify(reasons), JSON.stringify(result.docBreakdown), a.id);
     audit(req, 'VERIFY_APPLICATION', a.id, `Automatic result: ${autoResult}, score ${result.overallScore}%, risk ${result.riskLevel}`);
     await notify(a, `automatic check finished for ${a.id}`, `The automatic check for ${a.survey_number} is finished. Log in to see the result.`);
-    res.json({ autoResult, overallScore: result.overallScore });
+    res.json({ autoResult, overallScore: result.overallScore, warnings: flags.length });
+  });
+
+  const openApp = (req, res, next) => (req.application.decision === 'Approved' ? res.status(409).json({ error: 'This application is already approved, so it is locked.' }) : next());
+
+  app.post('/api/applications/:id/ownership', ...ownApp, needsConsent, openApp, (req, res) => {
+    const b = req.body || {};
+    const link = { from: cleanText(b.fromName, 120), to: cleanText(b.toName, 120), how: cleanText(b.how), date: cleanText(b.date, 10), reference: maskAadhaarInText(cleanText(b.reference, 160)) };
+    const when = /^\d{4}-\d{2}-\d{2}$/.test(link.date) ? parseFlexibleDate(link.date) : null;
+    if (link.from.length < 2 || link.to.length < 2) return res.status(400).json({ error: 'Enter who gave the property and who received it.' });
+    if (!Object.hasOwn(HOW, link.how)) return res.status(400).json({ error: 'Choose how the property passed on.' });
+    if (!when || Number.isNaN(when.getTime()) || when > new Date() || when.getUTCFullYear() < 1850) return res.status(400).json({ error: 'Enter the date of the transfer. It cannot be in the future.' });
+    if (linksOf(req.application.id).length >= 40) return res.status(400).json({ error: 'You have reached the limit of 40 owners.' });
+    db.prepare('INSERT INTO ownership_links (application_id, from_name, to_name, how, transfer_date, reference, added_by, added_role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(req.application.id, link.from, link.to, link.how, link.date, link.reference, req.user.name, req.user.role);
+    audit(req, 'OWNER_ADDED', req.application.id, `${HOW[link.how]}, ${link.date}`);
+    res.status(201).json({ ok: true });
+  });
+
+  app.delete('/api/applications/:id/ownership/:linkId', ...ownApp, openApp, (req, res) => {
+    const link = linksOf(req.application.id).find((l) => l.id === Number(req.params.linkId));
+    if (!link) return res.status(404).json({ error: 'This entry was already removed.' });
+    if (req.user.role !== 'officer' && (link.confirmed_by || link.added_role === 'officer')) return res.status(403).json({ error: 'An officer has checked this entry. Message them to change it.' });
+    db.prepare('DELETE FROM ownership_links WHERE id = ?').run(link.id);
+    audit(req, 'OWNER_REMOVED', req.application.id, `${HOW[link.how]}, ${link.transfer_date}`);
+    res.json({ ok: true });
   });
 
   app.post('/api/applications/:id/comments', ...ownApp, (req, res) => {
@@ -243,6 +322,7 @@ export function applicationRoutes(ctx) {
     const note = maskAadhaarInText(cleanText(req.body.note, 500));
     if (status === 'pass' && check.needsRef && !reference) return res.status(400).json({ error: 'Enter the certificate or record number you saw on the official site.' });
     if (status !== 'pass' && !note) return res.status(400).json({ error: 'Add a short note to explain this.' });
+    if (status === 'pass' && check.key === 'title_chain' && !linksOf(req.application.id).length) return res.status(400).json({ error: 'Add the ownership history first, then mark this check.' });
     const checks = JSON.parse(req.application.official_checks_json || '{}');
     checks[check.key] = { status, reference, note, by: req.user.name, at: new Date().toISOString() };
     db.prepare('UPDATE applications SET official_checks_json = ? WHERE id = ?').run(JSON.stringify(checks), req.application.id);
@@ -250,15 +330,52 @@ export function applicationRoutes(ctx) {
     res.json({ official_checks: checks });
   });
 
-  const approvalBlockers = (a, land) => {
-    const have = new Set(db.prepare('SELECT doc_type FROM application_documents WHERE application_id = ?').all(a.id).map((d) => d.doc_type));
-    return [
-      ...(a.seller_consent ? [] : ['Seller has not confirmed the sale']),
-      ...(a.auto_result ? [] : ['Automatic check has not been run on the latest documents']),
-      ...requiredDocs(land?.category).filter((d) => !have.has(d.key)).map((d) => `Missing document: ${d.label}`),
-      ...outstandingChecks(land?.category, JSON.parse(a.official_checks_json || '{}')).map((label) => `Official check not cleared: ${label}`)
-    ];
+  /** Keeps a frozen copy of what was known when a decision was made. */
+  const recordDecision = (req, action, reason) => {
+    const a = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
+    const x = examine(a, req.land);
+    const snapshot = JSON.stringify({
+      match: Math.round(a.confidence_score || 0), risk: a.risk_level,
+      papers: x.docs.map((d) => ({ type: d.doc_type, file: d.file_name, fingerprint: d.sha256_hash, confirmed: d.source_status, by: d.source_by })),
+      warnings: x.flags.map((f) => ({ text: f.text, explained: f.review?.reason || null, by: f.review?.by || null })),
+      checks: officialChecks(req.land?.category).map((c) => ({ label: c.label, ...(JSON.parse(a.official_checks_json || '{}')[c.key] || { status: null }) })),
+      owners: x.ownership.chain.map((l) => ({ from: l.from_name, to: l.to_name, how: l.how_label, date: l.transfer_date, reference: l.reference }))
+    });
+    db.prepare('INSERT INTO decision_records (application_id, action, officer_name, reason, snapshot_json, snapshot_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(a.id, action, req.user.name, reason, snapshot, computeSha256(Buffer.from(snapshot)), new Date().toISOString());
   };
+
+  // An officer may clear a warning, but only with a written reason
+  app.put('/api/applications/:id/flags/:key', ...officerApp, (req, res) => {
+    if (req.application.decision === 'Approved') return res.status(409).json({ error: 'This application is already approved.' });
+    const flag = examine(req.application, req.land).flags.find((f) => f.key === req.params.key);
+    if (!flag) return res.status(404).json({ error: 'This warning no longer applies. Refresh the page.' });
+    const reviews = JSON.parse(req.application.flag_reviews_json || '{}');
+    if (req.body?.undo === true) delete reviews[flag.key];
+    else {
+      const reason = maskAadhaarInText(cleanText(req.body?.reason, 500));
+      if (reason.length < 10) return res.status(400).json({ error: 'Explain in a sentence why this is not a problem.' });
+      reviews[flag.key] = { reason, by: req.user.name, at: new Date().toISOString() };
+    }
+    db.prepare('UPDATE applications SET flag_reviews_json = ? WHERE id = ?').run(JSON.stringify(reviews), req.application.id);
+    audit(req, req.body?.undo === true ? 'WARNING_REOPENED' : 'WARNING_EXPLAINED', req.application.id, `${flag.text} ${reviews[flag.key]?.reason || ''}`.slice(0, 500));
+    res.json({ ok: true });
+  });
+
+  app.put('/api/documents/:docId/source', ...officerOnly, (req, res) => {
+    const doc = db.prepare('SELECT * FROM application_documents WHERE id = ?').get(Number(req.params.docId) || 0);
+    const a = doc && db.prepare('SELECT * FROM applications WHERE id = ?').get(doc.application_id);
+    if (!a || a.status === 'Erased') return res.status(404).json({ error: 'Paper not found' });
+    if (a.decision === 'Approved') return res.status(409).json({ error: 'This application is already approved.' });
+    const status = req.body?.status || null;
+    const note = maskAadhaarInText(cleanText(req.body?.note, 500));
+    if (status && !Object.hasOwn(SOURCE_STATUSES, status)) return res.status(400).json({ error: 'Choose how you checked this paper.' });
+    if (status && note.length < 5) return res.status(400).json({ error: 'Say how you checked it, for example the office and reference number.' });
+    db.prepare('UPDATE application_documents SET source_status = ?, source_note = ?, source_by = ?, source_at = ? WHERE id = ?')
+      .run(status, status ? note : null, status ? req.user.name : null, status ? new Date().toISOString() : null, doc.id);
+    audit(req, 'PAPER_CONFIRMATION', a.id, `${DOC_LABELS[doc.doc_type]}: ${status ? SOURCE_STATUSES[status].label : 'cleared'}`);
+    res.json({ ok: true });
+  });
 
   app.post('/api/applications/:id/decision', ...officerApp, async (req, res) => {
     const a = req.application;
@@ -268,13 +385,14 @@ export function applicationRoutes(ctx) {
     if (a.decision === 'Approved') return res.status(409).json({ error: 'Already approved. To undo it, revoke the certificate.' });
     if (decision === 'Rejected' && reason.length < 5) return res.status(400).json({ error: 'Give the buyer a reason.' });
     if (decision === 'Approved') {
-      const blockers = approvalBlockers(a, req.land);
+      const blockers = approvalBlockers(a, req.land, examine(a, req.land));
       if (blockers.length) return res.status(409).json({ error: `This cannot be approved yet: ${blockers.length} item${blockers.length > 1 ? 's are' : ' is'} still open. ${blockers[0]}.`, blockers });
     }
     const reasons = JSON.parse(a.rejection_reasons_json || '[]');
     if (decision === 'Rejected') reasons.push(`Officer: ${reason}`);
     db.prepare("UPDATE applications SET status = ?, decision = ?, rejection_reasons_json = ?, decided_by = ?, decided_at = datetime('now'), updated_at = datetime('now') WHERE id = ?")
       .run(decision, decision, JSON.stringify(reasons), req.user.name, a.id);
+    recordDecision(req, decision, reason);
     audit(req, `OFFICER_${decision.toUpperCase()}`, a.id, reason || 'All checks cleared');
     await notify(a, `${a.id} ${decision.toLowerCase()}`, `A verification officer marked ${a.id} as ${decision.toLowerCase()}. ${reason}`);
     res.json({ id: a.id, decision });
@@ -289,6 +407,7 @@ export function applicationRoutes(ctx) {
     db.prepare("UPDATE certificates SET revoked_at = datetime('now'), revoked_reason = ? WHERE application_id = ?").run(reason, a.id);
     db.prepare("UPDATE applications SET status = 'Rejected', decision = 'Rejected', rejection_reasons_json = ?, updated_at = datetime('now') WHERE id = ?")
       .run(JSON.stringify([`Certificate revoked: ${reason}`]), a.id);
+    recordDecision(req, 'Revoked', reason);
     audit(req, 'CERTIFICATE_REVOKED', a.id, reason);
     await notify(a, `certificate revoked for ${a.id}`, reason);
     res.json({ ok: true });
@@ -306,6 +425,19 @@ export function applicationRoutes(ctx) {
     audit(req, 'REQUEST_MORE_DOCUMENTS', a.id, wanted.join(', '));
     await notify(a, `documents needed for ${a.id}`, `An officer needs more documents from you. Log in to see which ones. ${note}`);
     res.json({ ok: true });
+  });
+
+  // Pages are sent as pictures, so nobody has to open the uploaded file itself
+  app.get('/api/documents/:docId/pages/:page', ...auth, async (req, res) => {
+    const doc = db.prepare('SELECT * FROM application_documents WHERE id = ?').get(Number(req.params.docId) || 0);
+    const owner = doc && db.prepare('SELECT * FROM applications WHERE id = ?').get(doc.application_id);
+    if (!doc || !canAccess(req.user, owner) || !doc.file_path || !fs.existsSync(doc.file_path)) return res.status(404).json({ error: 'Page not found' });
+    const page = Number(req.params.page);
+    const image = Number.isInteger(page) ? await renderDocumentPage(decryptBuffer(fs.readFileSync(doc.file_path)), doc.mime_type, page) : null;
+    if (!image) return res.status(404).json({ error: 'Page not found' });
+    audit(req, 'DOCUMENT_VIEWED', doc.application_id, `${doc.doc_type}, page ${page}`);
+    res.setHeader('Content-Type', image.type);
+    res.send(image.body);
   });
 
   app.get('/api/documents/:docId/file', ...auth, (req, res) => {
@@ -346,21 +478,21 @@ export function applicationRoutes(ctx) {
     const cert = {
       cert_id: randomId('CERT'), application_id: a.id, survey_number: a.survey_number, buyer_name: a.buyer_name, seller_name: a.seller_name,
       agreed_price_inr: a.agreed_price_inr, stamp_duty_inr: duty.totalStampDuty, registration_fee_inr: duty.registrationFee,
-      issued_at: new Date().toISOString().slice(0, 19).replace('T', ' ')
+      issued_at: stamp(0), expires_at: stamp(CERT_DAYS)
     };
     const signature = signCertificate(cert);
     db.prepare(`
-      INSERT INTO certificates (cert_id, application_id, survey_number, buyer_name, seller_name, agreed_price_inr, stamp_duty_inr, registration_fee_inr, cert_hash, issued_at, signature, officer_name)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO certificates (cert_id, application_id, survey_number, buyer_name, seller_name, agreed_price_inr, stamp_duty_inr, registration_fee_inr, cert_hash, issued_at, expires_at, signature, officer_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(cert.cert_id, cert.application_id, cert.survey_number, cert.buyer_name, cert.seller_name, cert.agreed_price_inr, cert.stamp_duty_inr, cert.registration_fee_inr,
-      computeSha256(Buffer.from(signature)), cert.issued_at, signature, a.decided_by || '');
+      computeSha256(Buffer.from(signature)), cert.issued_at, cert.expires_at, signature, a.decided_by || '');
     return db.prepare('SELECT * FROM certificates WHERE cert_id = ?').get(cert.cert_id);
   }
   const approvedOnly = (req, res, next) => (req.application.decision === 'Approved' ? next() : res.status(400).json({ error: 'A certificate is issued once an officer approves the application.' }));
 
   app.get('/api/applications/:id/certificate', ...ownApp, approvedOnly, (req, res) => {
-    const { cert_id, issued_at } = ensureCertificate(req.application);
-    res.json({ cert_id, issued_at });
+    const { cert_id, issued_at, expires_at } = ensureCertificate(req.application);
+    res.json({ cert_id, issued_at, expires_at });
   });
 
   app.get('/api/applications/:id/certificate.pdf', ...ownApp, approvedOnly, async (req, res) => {
@@ -375,12 +507,14 @@ export function applicationRoutes(ctx) {
     if (!cert) return res.status(404).json({ valid: false, error: 'Certificate not found' });
     // Revoking changes neither the signed details nor the signature
     const signatureValid = verifyCertificate({ ...cert, application_id: cert.application_id.split(':revoked:')[0] });
+    const expired = !!cert.expires_at && cert.expires_at < stamp(0);
+    const status = !signatureValid ? 'invalid' : cert.revoked_at ? 'revoked' : expired ? 'expired' : 'valid';
+    const place = db.prepare('SELECT l.district FROM applications a JOIN lands l ON l.id = a.land_id WHERE a.id = ?').get(cert.application_id.split(':revoked:')[0]);
     res.json({
-      valid: signatureValid && !cert.revoked_at,
-      revoked: !!cert.revoked_at,
-      signatureValid,
+      valid: status === 'valid', status, revoked: !!cert.revoked_at, signatureValid,
       certificate: {
-        cert_id: cert.cert_id, survey_number: cert.survey_number, issued_at: cert.issued_at, revoked_at: cert.revoked_at,
+        cert_id: cert.cert_id, survey_number: cert.survey_number, district: place?.district || null,
+        issued_at: cert.issued_at, expires_at: cert.expires_at, revoked_at: cert.revoked_at, officer_name: cert.officer_name || null,
         buyer_name: maskName(cert.buyer_name), seller_name: maskName(cert.seller_name), cert_hash: cert.cert_hash,
         sample: cert.cert_id === 'CERT-2026-001'
       }

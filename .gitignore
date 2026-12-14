@@ -43,3 +43,4 @@ server/uploads/*
 .claude/
 server/data/
 *.db
+samples/

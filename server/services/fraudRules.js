@@ -9,7 +9,7 @@
 export function checkDuplicateSale(db, application, land) {
   const signals = [];
   if (land?.status === 'Transferred') {
-    signals.push(`Duplicate sale detected: Survey number ${application.survey_number} is already Transferred`);
+    signals.push(`Duplicate sale: survey number ${application.survey_number} is already recorded as sold`);
   }
 
   const otherActive = db.prepare(`
@@ -21,7 +21,7 @@ export function checkDuplicateSale(db, application, land) {
 
   if (otherActive.length > 0) {
     signals.push(
-      `Duplicate sale detected: Survey number ${application.survey_number} is active in ${otherActive.map((a) => a.id).join(', ')}`
+      `Another buyer is checking the same property, survey number ${application.survey_number}, in ${otherActive.map((a) => a.id).join(', ')}`
     );
   }
 
@@ -41,11 +41,11 @@ export function getCurrentFinancialYear(now = new Date()) {
   };
 }
 
-function parseFlexibleDate(str) {
+export function parseFlexibleDate(str) {
   if (!str) return null;
   const iso = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   if (iso) return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
-  const dmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  const dmy = str.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
   if (dmy) return new Date(Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])));
   const parsed = new Date(str);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -99,14 +99,14 @@ export function checkPriceSanity(agreedPriceInr, guidanceValueInr) {
     return {
       ok: false,
       deviationPct: diffPct,
-      warning: `Price anomaly: Sale price ₹${agreedPriceInr.toLocaleString()} is ${Math.abs(diffPct)}% below guidance value ₹${guidanceValueInr.toLocaleString()}`
+      warning: `The sale price is ${Math.abs(diffPct)}% below guidance value (₹${guidanceValueInr.toLocaleString('en-IN')}).`
     };
   }
   if (diffPct > 100) {
     return {
       ok: false,
       deviationPct: diffPct,
-      warning: `Price anomaly: Sale price ₹${agreedPriceInr.toLocaleString()} is ${diffPct}% above guidance value`
+      warning: `The sale price is ${diffPct}% above guidance value (₹${guidanceValueInr.toLocaleString('en-IN')}).`
     };
   }
   return { ok: true, deviationPct: diffPct, warning: null };

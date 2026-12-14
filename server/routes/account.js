@@ -179,9 +179,11 @@ export function accountRoutes(ctx, { canAccess, presentApplication }) {
       for (const id of appIds) {
         db.prepare('DELETE FROM application_documents WHERE application_id = ?').run(id);
         db.prepare('DELETE FROM application_comments WHERE application_id = ?').run(id);
+        db.prepare('DELETE FROM ownership_links WHERE application_id = ?').run(id);
+        db.prepare('DELETE FROM decision_records WHERE application_id = ?').run(id);
         db.prepare('DELETE FROM notification_logs WHERE application_id = ?').run(id);
         db.prepare("UPDATE certificates SET buyer_name = 'Erased', seller_name = 'Erased', revoked_at = datetime('now'), revoked_reason = 'Holder asked for their data to be erased' WHERE application_id = ?").run(id);
-        db.prepare("UPDATE applications SET buyer_name = 'Erased', buyer_national_id = '', buyer_email = '', seller_name = 'Erased', seller_phone = '', buyer_user_id = NULL, rejection_reasons_json = '[]', doc_breakdown_json = '{}', official_checks_json = '{}', status = 'Erased', decision = 'Erased' WHERE id = ?").run(id);
+        db.prepare("UPDATE applications SET buyer_name = 'Erased', buyer_national_id = '', buyer_email = '', seller_name = 'Erased', seller_phone = '', buyer_user_id = NULL, rejection_reasons_json = '[]', doc_breakdown_json = '{}', official_checks_json = '{}', flag_reviews_json = '{}', status = 'Erased', decision = 'Erased' WHERE id = ?").run(id);
       }
       db.prepare("UPDATE lands SET current_owner = 'Erased', added_by = -1 WHERE added_by = ?").run(userId);
       db.prepare('DELETE FROM consents WHERE user_id = ?').run(userId);

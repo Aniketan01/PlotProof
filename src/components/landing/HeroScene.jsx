@@ -16,7 +16,7 @@ export default function HeroScene() {
     <div className="relative mx-auto h-[610px] w-full max-w-[620px] sm:h-[560px] lg:h-[620px]" key={run}>
       <SurveyMap className="hero-map absolute inset-x-0 -top-10 h-[64%] w-full text-brand-300 sm:top-0 sm:h-full" />
 
-      <figure className="deed absolute bottom-0 left-1/2 w-[310px] max-w-[calc(100vw-3.5rem)] sm:bottom-12 sm:left-0 sm:w-[340px]" aria-label="Sample: a sale deed is read and compared with the other papers. All four details match.">
+      <figure className="deed absolute bottom-0 left-1/2 w-[310px] max-w-[calc(100vw-3.5rem)] sm:bottom-12 sm:left-0 sm:w-[340px]" aria-label="Sample: a sale deed is read and compared with the other papers. All four details agree. An officer must still confirm the paper is genuine.">
         <div className="relative overflow-hidden rounded-md bg-[#fffefa] px-6 pt-6 pb-7 text-[#20302a] shadow-2xl">
           <div className="scan-line" aria-hidden="true" />
           <div className="flex items-baseline justify-between border-b border-[#20302a]/20 pb-3">
@@ -39,8 +39,8 @@ export default function HeroScene() {
           <svg viewBox="0 0 120 120" width="112" height="112">
             <circle cx="60" cy="60" r="55" fill="none" stroke="currentColor" strokeWidth="4" />
             <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            <text x="60" y="56" textAnchor="middle" fontSize="17" fontWeight="800" fill="currentColor">PAPERS</text>
-            <text x="60" y="76" textAnchor="middle" fontSize="17" fontWeight="800" fill="currentColor">MATCH</text>
+            <text x="60" y="56" textAnchor="middle" fontSize="17" fontWeight="800" fill="currentColor">DETAILS</text>
+            <text x="60" y="76" textAnchor="middle" fontSize="17" fontWeight="800" fill="currentColor">AGREE</text>
           </svg>
         </div>
       </figure>

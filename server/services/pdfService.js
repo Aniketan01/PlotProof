@@ -13,6 +13,9 @@ const DOC_STATUS = { Verified: 'Matches', Rejected: 'Does not match', 'Needs Rev
 
 const inr = (n) => `INR ${Number(n || 0).toLocaleString('en-IN')}`;
 
+/** The built-in PDF fonts have no rupee sign or curly quotes. */
+const plain = (v) => String(v).replace(/₹/g, 'INR ').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+
 function buildPdfBuffer(drawFn) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true, info: { Title: 'PlotProof', Author: 'PlotProof' } });
@@ -125,6 +128,27 @@ export async function generateVerificationReportPdf(application, documents = [])
       }
     }
 
+    if (application.ownership?.chain.length) {
+      sectionTitle(doc, 'Ownership history');
+      for (const l of application.ownership.chain) {
+        if (doc.y > 730) doc.addPage();
+        doc.font('Helvetica').fontSize(9.5).fillColor(INK).text(`${l.transfer_date}   ${l.from_name} to ${l.to_name}   (${l.how_label}${l.reference ? `, ${l.reference}` : ''})`, 50, doc.y, { width: 495 });
+        doc.moveDown(0.25);
+      }
+    }
+
+    const unexplained = (application.flags || []).filter((f) => !f.review);
+    const explained = (application.flags || []).filter((f) => f.review);
+    if (explained.length) {
+      sectionTitle(doc, 'Warnings an officer looked into');
+      for (const f of explained) {
+        if (doc.y > 710) doc.addPage();
+        doc.font('Helvetica').fontSize(9.5).fillColor(INK).text(plain(f.text), 50, doc.y, { width: 495 });
+        doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(plain(`${f.review.by}: ${f.review.reason}`), 50, doc.y, { width: 495 });
+        doc.moveDown(0.35);
+      }
+    }
+
     if (application.officialChecks?.length) {
       const STATUS = { pass: 'Cleared', fail: 'Problem found', na: 'Not applicable' };
       sectionTitle(doc, 'Checks made by the officer on official records');
@@ -141,11 +165,11 @@ export async function generateVerificationReportPdf(application, documents = [])
       }
     }
 
-    const reasons = application.rejection_reasons || [];
+    const reasons = application.flags ? [...(application.rejection_reasons || []).filter((r) => r.startsWith('Officer:') || r.startsWith('Certificate revoked') || r.endsWith(' missing')), ...unexplained.map((f) => f.text)] : application.rejection_reasons || [];
     if (reasons.length > 0) {
       sectionTitle(doc, 'Findings that need attention');
       for (const r of reasons) {
-        doc.font('Helvetica').fontSize(9.5).fillColor('#9f1239').text(`•  ${r}`, 50, doc.y, { width: 495 });
+        doc.font('Helvetica').fontSize(9.5).fillColor('#9f1239').text(plain(`•  ${r}`), 50, doc.y, { width: 495 });
         doc.moveDown(0.2);
       }
     }
@@ -175,7 +199,7 @@ export async function generateTransferCertificatePdf(cert, verifyUrl) {
       90, 190, { width: W - 180, align: 'center', lineGap: 3 }
     );
 
-    doc.y = 258;
+    doc.y = 246;
     const rows = [
       ['Certificate ID', cert.cert_id],
       ['Application ID', cert.application_id],
@@ -187,6 +211,7 @@ export async function generateTransferCertificatePdf(cert, verifyUrl) {
       ['Estimated stamp duty', inr(cert.stamp_duty_inr)],
       ['Estimated registration fee', inr(cert.registration_fee_inr)],
       ['Issued on', `${cert.issued_at} UTC`],
+      ['Valid until', cert.expires_at ? `${cert.expires_at} UTC` : '-'],
       ['Verified by', cert.officer_name || '-']
     ];
     for (const [k, v] of rows) {

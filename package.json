@@ -13,7 +13,10 @@
     "preview": "vite preview",
     "start": "node server/index.js",
     "generate-secrets": "node scripts/generate-secrets.js",
-    "create-officer": "node scripts/create-officer.js"
+    "create-officer": "node scripts/create-officer.js",
+    "backup": "node scripts/backup.js",
+    "backup:check": "node scripts/backup.js --check",
+    "samples": "node scripts/make-samples.js"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.2",

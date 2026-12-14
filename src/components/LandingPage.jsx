@@ -12,7 +12,8 @@ import StampDutyCalculator from './StampDutyCalculator';
 
 const CHECKS = [
   ['Same property, two buyers', 'We warn you if someone else is already checking this property on PlotProof.'],
-  ['Edited PDFs', 'We point out files saved from photo or PDF editing software.'],
+  ['Signs of editing', 'Odd fonts, hidden text, photo editors and PDFs changed after they were made.'],
+  ['Missing owners', 'We lay out who owned the property before, and show where the chain breaks.'],
   ['Seller agrees', 'Nothing moves until the seller confirms with a code sent to their mobile.'],
   ['A price that looks wrong', 'We compare the sale price with the government guidance value.'],
   ['Old certificates', 'We flag an Encumbrance Certificate older than 30 days, and last year’s tax receipt.']
@@ -22,6 +23,7 @@ const FAQ = [
   ['Do I need to know anything legal to use PlotProof?', 'No. Each document comes with a plain explanation and where to get it. The app always shows you the next step.'],
   ['How long does it take?', 'The automatic check usually takes a few seconds. An officer then compares your papers with official records, which takes longer and depends on the property.'],
   ['Is my data safe?', 'Files are encrypted, officers log in with two steps, and each time an officer opens a document it is logged. We refuse ID copies when we can read a full Aadhaar number on them. You can download or erase your data.'],
+  ['If the papers agree, is the property safe?', 'Not yet. A forged deed can agree with everything else. That is why an officer must confirm each paper is genuine, by seeing the original or asking the office that issued it, before any certificate. Even then, nobody can promise there will never be a dispute.'],
   ['Is PlotProof a government website?', 'No. It is a private, independent service and is not connected to any government system. Our officers look up official records by hand. The sale is registered only at the Sub-Registrar office.'],
   ['Do I still need a lawyer?', 'Yes. PlotProof helps you find problems early and gives your advocate an organised file. It is not legal advice and does not guarantee the title.'],
   ['What if a document has a problem?', 'You see which document it is and why, in simple words. Upload a corrected copy of just that one. You don’t start over.'],

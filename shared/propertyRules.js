@@ -6,6 +6,7 @@ export const PROPERTY_CATEGORIES = [
   { key: 'bengaluru', label: 'House or site in Bengaluru', hint: 'Within Greater Bengaluru city limits (former BBMP area)', record: 'e-Khata (e-Aasthi)' },
   { key: 'city', label: 'House or site in another city or town', hint: 'City corporation, municipality or town panchayat', record: 'e-Khata (e-Aasthi)' },
   { key: 'apartment', label: 'Flat or apartment', hint: 'Any city in Karnataka', record: 'e-Khata (e-Aasthi)' },
+  { key: 'commercial', label: 'Shop, office or other commercial property', hint: 'Any city or town in Karnataka', record: 'e-Khata (e-Aasthi)' },
   { key: 'village', label: 'House or site in a village', hint: 'Under a gram panchayat', record: 'Form 9 and Form 11 (e-Swathu)' },
   { key: 'agricultural', label: 'Farm land', hint: 'Agricultural land with an RTC (Pahani)', record: 'RTC / Pahani (Bhoomi)' }
 ];
@@ -33,6 +34,7 @@ const EXTRA = {
   bengaluru: { required: {}, optional: ['approved_plan', 'conversion_order', 'power_of_attorney'] },
   city: { required: {}, optional: ['approved_plan', 'conversion_order', 'power_of_attorney'] },
   apartment: { required: {}, optional: ['approved_plan', 'occupancy_certificate', 'rera_certificate', 'power_of_attorney'] },
+  commercial: { required: {}, optional: ['approved_plan', 'occupancy_certificate', 'conversion_order', 'power_of_attorney'] },
   village: { required: {}, optional: ['conversion_order', 'survey_sketch', 'power_of_attorney'] },
   agricultural: { required: { mutation_extract: 10 }, optional: ['survey_sketch', 'power_of_attorney'] }
 };
@@ -52,6 +54,7 @@ const KAVERI = 'https://kaveri.karnataka.gov.in';
 const BHOOMI = 'https://landrecords.karnataka.gov.in';
 const EAASTHI = 'https://bbmpeaasthi.karnataka.gov.in';
 const ESWATHU = 'https://eswathu.karnataka.gov.in';
+const MOJINI = 'https://bhoomojini.karnataka.gov.in';
 const ECOURTS = 'https://services.ecourts.gov.in';
 
 /**
@@ -69,7 +72,7 @@ export function officialChecks(category) {
     { key: 'ec_source', label: 'Encumbrance Certificate confirmed on Kaveri', why: 'Compare the EC number and entries with the uploaded copy. Note the period searched.', url: KAVERI, needsRef: true },
     record,
     { key: 'title_chain', label: 'Chain of ownership has no gaps', why: 'Each earlier transfer must lead to the present seller, including inheritance and partition.' },
-    { key: 'originals', label: 'Copies compared with originals or certified copies', why: 'Section 22-B(1): a registering officer must refuse a forged document.' },
+    ...(['agricultural', 'village'].includes(category) ? [{ key: 'survey_record', label: 'Survey sketch and boundaries checked on Mojini', why: 'Needed most when only part of a survey number is being sold. Mark “Not applicable” if it does not apply.', url: MOJINI }] : []),
     { key: 'not_prohibited', label: 'Sale is not prohibited by law', why: 'Section 22-B(2). Includes granted land that needs prior permission under the PTCL Act, and government land.' },
     { key: 'not_attached', label: 'Not attached by a court or authority', why: 'Section 22-B(3): attached property cannot be registered.' },
     { key: 'litigation', label: 'Court case search done', why: 'Search the names of the seller and earlier owners.', url: ECOURTS },
@@ -78,6 +81,13 @@ export function officialChecks(category) {
 }
 
 export const CHECK_STATUSES = ['pass', 'fail', 'na'];
+
+/** How an officer satisfied themselves that a paper is genuine. Matching details alone are never enough. */
+export const SOURCE_STATUSES = {
+  source: { label: 'Confirmed with the issuing office', done: true },
+  original: { label: 'Original or certified copy seen', done: true },
+  suspicious: { label: 'Looks suspicious', done: false }
+};
 
 /** Returns what still blocks approval after looking at the recorded official checks. */
 export function outstandingChecks(category, recorded = {}) {

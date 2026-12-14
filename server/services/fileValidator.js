@@ -56,13 +56,19 @@ export function extractPdfMetadataHints(buffer) {
   const editorStr = `${metadata.producer || ''} ${metadata.creator || ''}`.toLowerCase();
   for (const tool of SUSPICIOUS_EDITORS) {
     if (editorStr.includes(tool)) {
-      hints.push(`PDF created/edited with ${metadata.producer || metadata.creator} (possible manual edit)`);
+      hints.push(`The PDF was made or saved with ${metadata.creator || metadata.producer}, which can edit documents.`);
       break;
     }
   }
 
-  if (metadata.creationDate && metadata.modDate && metadata.creationDate !== metadata.modDate) {
-    hints.push(`PDF modification date (${metadata.modDate}) differs from creation date (${metadata.creationDate})`);
+  // Many programs write the two dates a few seconds apart, so only a real gap counts
+  const when = (d) => {
+    const m = /^D:(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?/.exec(d || '');
+    return m ? { ms: Date.UTC(m[1], m[2] - 1, m[3], m[4] || 0, m[5] || 0), day: `${m[3]}-${m[2]}-${m[1]}` } : null;
+  };
+  const [made, changed] = [when(metadata.creationDate), when(metadata.modDate)];
+  if (made && changed && changed.ms - made.ms > 10 * 60 * 1000) {
+    hints.push(`The PDF was made on ${made.day} and changed on ${changed.day}.`);
   }
 
   return { metadata, hints };

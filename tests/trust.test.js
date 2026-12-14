@@ -9,7 +9,7 @@ import { logAudit, verifyAuditChain } from '../server/services/auditService.js';
 import { containsAadhaar, isAadhaar, maskAadhaarInText, maskName } from '../server/services/privacy.js';
 import { assertProductionConfig, decryptBuffer, encryptBuffer, signCertificate, verifyCertificate } from '../server/services/secrets.js';
 import { evaluateApplicationVerification, normaliseSurvey } from '../server/services/verificationEngine.js';
-import { runOcrOnBuffer } from '../server/services/ocrService.js';
+import { readDocument } from '../server/services/documentReader.js';
 import { validateFileUpload } from '../server/services/fileValidator.js';
 import { officialChecks, outstandingChecks, requiredDocs } from '../shared/propertyRules.js';
 
@@ -65,7 +65,7 @@ describe('Encryption and signatures', () => {
 
 describe('Reading documents', () => {
   it('reads the text inside a compressed PDF', async () => {
-    const r = await runOcrOnBuffer(await makePdf(['Owner Name: Lakshmi Gowda', 'Survey No: 45/2A', 'Encumbrance certificate for the property']), 'ec.pdf', 'eng');
+    const r = await readDocument(await makePdf(['Owner Name: Lakshmi Gowda', 'Survey No: 45/2A', 'Encumbrance certificate for the property']), 'ec.pdf', 'eng');
     expect(r.method).toBe('pdf-text');
     expect(r.text).toContain('Lakshmi Gowda');
   });
@@ -85,7 +85,7 @@ describe('Reading documents', () => {
       doc.image(canvas.toBuffer('image/png'), 0, 0, { width: 1200 });
       doc.end();
     });
-    const r = await runOcrOnBuffer(pdf, 'scan.pdf', 'eng');
+    const r = await readDocument(pdf, 'scan.pdf', 'eng');
     expect(r.method).toBe('pdf-ocr');
     expect(r.text).toMatch(/Lakshmi/);
   }, 60000);
@@ -223,19 +223,38 @@ describe('API: the whole journey and who may do what', () => {
   it('makes the officer clear every official check before approving', async () => {
     const early = await call('POST', `/applications/${appId}/decision`, { token: t.officer, body: { decision: 'Approved' } });
     expect(early.status).toBe(409);
-    expect(early.data.blockers).toHaveLength(8);
+    // 7 papers to confirm as genuine, an ownership history, and 7 official checks
+    expect(early.data.blockers).toHaveLength(15);
+    const papers = (await call('GET', '/applications', { token: t.officer })).data.find((a) => a.id === appId).documents;
+    expect((await call('PUT', `/documents/${papers[0].id}/source`, { token: t.buyer, body: { status: 'original', note: 'I saw it myself' } })).status).toBe(403);
+    for (const p of papers) expect((await call('PUT', `/documents/${p.id}/source`, { token: t.officer, body: { status: 'original', note: 'Compared at our desk' } })).status).toBe(200);
+    expect((await call('PUT', `/applications/${appId}/official-checks`, { token: t.officer, body: { key: 'title_chain', status: 'pass' } })).status).toBe(400);
+    const own = (body) => call('POST', `/applications/${appId}/ownership`, { token: t.buyer, body });
+    expect((await own({ fromName: 'A', toName: 'B', how: 'sale', date: '2999-01-01' })).status).toBe(400);
+    expect((await own({ fromName: 'Siddappa', toName: 'Basavaraj', how: 'sale', date: '2001-05-04' })).status).toBe(201);
     expect((await call('PUT', `/applications/${appId}/official-checks`, { token: t.officer, body: { key: 'ec_source', status: 'pass' } })).status).toBe(400);
     for (const c of officialChecks('city')) {
       expect((await call('PUT', `/applications/${appId}/official-checks`, { token: t.officer, body: { key: c.key, status: 'pass', reference: 'REF-1' } })).status).toBe(200);
     }
+    // The recorded owner is not the seller: a warning that only an officer may explain, with a reason
+    const gap = (await call('GET', '/applications', { token: t.officer })).data.find((a) => a.id === appId).flags[0];
+    expect(gap.kind).toBe('ownership');
+    expect((await call('POST', `/applications/${appId}/decision`, { token: t.officer, body: { decision: 'Approved' } })).status).toBe(409);
+    const explain = (token, reason) => call('PUT', `/applications/${appId}/flags/${gap.key}`, { token, body: { reason } });
+    expect((await explain(t.buyer, 'This is completely fine, trust me')).status).toBe(403);
+    expect((await explain(t.officer, 'ok')).status).toBe(400);
+    expect((await explain(t.officer, 'Basavaraj is the late father; inheritance order seen.')).status).toBe(200);
     expect((await call('POST', `/applications/${appId}/decision`, { token: t.officer, body: { decision: 'Approved' } })).status).toBe(200);
+    expect((await own({ fromName: 'X Y', toName: 'Z W', how: 'sale', date: '2002-05-04' })).status).toBe(409);
     expect((await uploadDoc('ec', ['Owner Name: Someone Else'])).status).toBe(409);
   });
 
   it('issues a certificate anyone can check without exposing people, and can revoke it', async () => {
     const { cert_id: id } = (await call('GET', `/applications/${appId}/certificate`, { token: t.buyer })).data;
     const pub = await call('GET', `/verify-certificate/${id}`);
-    expect(pub.data.valid).toBe(true);
+    expect(pub.data.status).toBe('valid');
+    expect(pub.data.certificate.officer_name).toBe('S. K. Kulkarni');
+    expect(new Date(pub.data.certificate.expires_at) - new Date(pub.data.certificate.issued_at)).toBe(90 * 86400000);
     expect(JSON.stringify(pub.data)).not.toMatch(/Meera|Lakshmi|5000000/);
     expect((await call('GET', `/applications/${appId}/certificate.pdf`, { token: t.buyer })).data.subarray(0, 4).toString()).toBe('%PDF');
     expect((await call('GET', `/applications/${appId}/report.pdf`, { token: t.officer })).data.subarray(0, 4).toString()).toBe('%PDF');
@@ -245,6 +264,18 @@ describe('API: the whole journey and who may do what', () => {
     const again = (await call('GET', `/applications/${appId}/certificate`, { token: t.buyer })).data.cert_id;
     expect(again).not.toBe(id);
     expect((await call('GET', `/verify-certificate/${id}`)).data.revoked).toBe(true);
+    const { history } = (await call('GET', '/applications', { token: t.buyer })).data[0];
+    expect(history.map((h) => h.action)).toEqual(['Approved', 'Revoked', 'Approved']);
+    expect(history[2]).toMatchObject({ officer_name: 'S. K. Kulkarni', intact: true });
+    expect(history[2].snapshot.papers).toHaveLength(7);
+    expect(history[2].snapshot.warnings[0].explained).toMatch(/inheritance/);
+  });
+
+  it('shows pages only to the people on the application', async () => {
+    const doc = (await call('GET', '/applications', { token: t.buyer })).data[0].documents[0];
+    expect((await call('GET', `/documents/${doc.id}/pages/1`, { token: t.buyer })).data.subarray(1, 4).toString()).toBe('PNG');
+    expect((await call('GET', `/documents/${doc.id}/pages/1`, { token: t.other })).status).toBe(404);
+    expect((await call('GET', `/documents/${doc.id}/pages/9`, { token: t.buyer })).status).toBe(404);
   });
 
   it('honours withdrawal, export and erasure', async () => {

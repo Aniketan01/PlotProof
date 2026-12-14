@@ -13,7 +13,7 @@ export function progressOf(app) {
   const steps = [
     { key: 'docs', label: 'Upload documents', detail: `${docsDone} of ${DOCUMENTS.length}`, done: docsDone === DOCUMENTS.length && requested.length === 0 },
     { key: 'consent', label: 'Seller confirms', detail: consent ? 'Confirmed' : 'Waiting', done: consent },
-    { key: 'check', label: 'Automatic check', detail: checked && requested.length === 0 ? `${Math.round(app.confidence_score || 0)}% score` : 'Not run yet', done: checked && requested.length === 0 },
+    { key: 'check', label: 'Automatic check', detail: checked && requested.length === 0 ? app.auto_result === 'Issues' ? 'Warnings found' : 'Details agree' : 'Not run yet', done: checked && requested.length === 0 },
     { key: 'review', label: 'Officer decision', detail: decided ? app.decision : 'Pending', done: decided && requested.length === 0 }
   ];
 
@@ -27,7 +27,7 @@ export function progressOf(app) {
   } else if (!checked) {
     next = { step: 'check', tone: 'info', title: 'Run the automatic check', text: 'We compare the documents with each other and list anything that does not match.' };
   } else if (app.decision === 'Needs Review' && app.auto_result === 'Issues') {
-    next = { step: 'docs', tone: 'warning', title: 'Some documents need fixing', text: 'Read the findings in step 3, upload corrected copies and run the check again. If the check is wrong, message the officer below.' };
+    next = { step: 'docs', tone: 'warning', title: 'There are warnings to look into', text: 'See step 3. Replace any wrong paper and run the check again. If a paper is right, tell the officer why in a message.' };
   } else if (app.decision === 'Needs Review') {
     next = { step: 'review', tone: 'info', title: 'An officer is reviewing your file', text: 'Nothing to do right now. They will compare your papers with official records. The result appears on this page.' };
   } else if (app.decision === 'Approved') {

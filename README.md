@@ -2,9 +2,11 @@
 
 **Property document checks for Karnataka, decided by people.**
 
-Buyers add a property and its papers. PlotProof reads them (English, ಕನ್ನಡ, हिन्दी), compares names, survey numbers, dates and prices, and asks the seller to confirm by mobile code. A verification officer then looks up official records, writes down the reference numbers, and decides. The system never approves anything by itself.
+Buyers add a property and its papers. PlotProof reads them (English, ಕನ್ನಡ, हिन्दी), compares names, survey numbers, sizes and prices, looks for signs of editing, and asks the seller to confirm by mobile code. A verification officer then confirms each paper is genuine, looks up official records, and decides. The system never approves anything by itself.
 
 > PlotProof is a private, independent service. It is not a government portal, is not connected to government systems, and does not register property.
+
+**See [docs/ROADMAP.md](./docs/ROADMAP.md)** for what is done and what comes next.
 
 **Read [docs/GOVERNMENT_READINESS.md](./docs/GOVERNMENT_READINESS.md)** for the legal rules behind the product, the launch checklist and known gaps.
 
@@ -60,6 +62,9 @@ See `.env.example` for every setting. `DB_PATH` and `server/uploads` must be on 
 | `npm start` | Serve API + built site |
 | `npm test` | Unit tests (Vitest) |
 | `npm run lint` | oxlint |
+| `npm run samples` | Make practice papers, including altered ones, for demonstrations |
+| `npm run backup` | Encrypted backup of the database and files |
+| `npm run backup:check` | Prove the newest backup can be restored |
 
 ## Project structure
 

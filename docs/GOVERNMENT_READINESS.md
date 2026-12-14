@@ -16,7 +16,7 @@ Never use the State Emblem, a government name, or a look-alike address. The Stat
 
 | Rule | What PlotProof does |
 | --- | --- |
-| **Registration Act, section 22-B** (Karnataka Act 47 of 2024): registering officers must refuse forged documents, sales prohibited by law, and attached property | An officer must clear 8 checks on official records, with reference numbers, before approving |
+| **Registration Act, section 22-B** (Karnataka Act 47 of 2024): registering officers must refuse forged documents, sales prohibited by law, and attached property | An officer must confirm that each required paper is genuine, then clear 7 or 8 checks on official records, before approving |
 | **Karnataka Act 42 of 2025**: a power of attorney to transfer property must be registered, and the person giving it proved alive. It starts on a date the State notifies; confirm it is in force | Part of the "authority to sell" check |
 | **Registration (Karnataka Amendment) Bill, 2026** (LA Bill 26): would let the State require a land sketch, conversion order, sanctioned plan, e-Khata or title deed, and records fetched electronically. Confirm whether it is now law | These papers can already be added, by type of property |
 | **PTCL Act**: granted land needs prior permission before sale | Part of the "not prohibited by law" check |
@@ -31,12 +31,12 @@ Never use the State Emblem, a government name, or a look-alike address. The Stat
 ## Before any real customer uses it
 
 - [ ] Register the company, and fill in `src/lib/company.js`.
-- [ ] Have a lawyer approve the privacy notice, terms, certificate wording and the 8 checks.
+- [ ] Have a lawyer approve the privacy notice, terms, certificate wording, the paper lists and the official checks.
 - [ ] Appoint a grievance officer.
 - [ ] Hire qualified people to do the official checks. Their work is the product.
 - [ ] Get professional liability insurance.
 - [ ] SMS provider with DLT-registered sender and template, plus an email provider. Without SMS, sellers cannot confirm.
-- [ ] Hosting in India, a persistent disk, daily encrypted backups, and one practice restore.
+- [ ] Hosting in India, a persistent disk, daily encrypted backups (`npm run backup`) kept on another disk, and a practice restore (`npm run backup:check`).
 - [ ] Run `npm run generate-secrets`, keep the values in the host's secret settings, and store a backup copy of them safely. Losing `DATA_ENCRYPTION_KEY` means losing every uploaded file.
 - [ ] Create real officers with `npm run create-officer`.
 - [ ] Use a new, empty database. Production refuses the demo one.
@@ -66,7 +66,7 @@ A realistic pitch: *"A pre-check that gives citizens a complete, organised file 
 - The PDF report cannot print Kannada or Hindi letters yet.
 - Certificates are signed by PlotProof's own key, not a licensed Digital Signature Certificate.
 - One-time codes live in memory and data in SQLite, so it runs on one server. Move to PostgreSQL before large use.
-- Sign-up does not confirm the email address. Uploaded files are not virus-scanned.
+- Sign-up does not confirm the email address. Virus scanning works only after you connect a ClamAV server (`CLAMAV_HOST`).
 - Old logs and inactive accounts are not deleted automatically.
 - There is no written breach plan or staff access policy yet.
 

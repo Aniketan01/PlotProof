@@ -1,32 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus, ArrowLeft, Download, BadgeCheck, Upload, CheckCircle2, AlertTriangle, ChevronDown, FileText, RefreshCw,
-  KeyRound, ScanSearch, UserCheck, Copy, ExternalLink, MessageSquare, Send, FileCheck2, Languages, ShieldAlert
+  KeyRound, ScanSearch, UserCheck, Copy, ExternalLink, MessageSquare, Send, FileCheck2, Languages,
 } from 'lucide-react';
 import { api, downloadFile } from '../../lib/api';
-import { DOC_BY_KEY, appStatus, optionalFor, requiredFor, riskTone, scoreTone } from '../../lib/docs';
+import { DOC_BY_KEY, appStatus, optionalFor, requiredFor, riskTone } from '../../lib/docs';
 import { progressOf } from '../../lib/progress';
 import { formatDate, inr, timeAgo } from '../../lib/format';
 import { Alert, Badge, Button, EmptyState, Field, OtpInput, PageHeader, ProgressBar, ScoreRing, Skeleton, Tabs, cx, useToast } from '../ui';
 import { Collapse } from '../motion';
 import { AppRow } from './Overview';
 import NewVerificationModal from './NewVerificationModal';
+import { Comparison, Flags, PageViewer, TrustLevels } from './Evidence';
+import { DecisionHistory, Ownership } from './Records';
 
 /* ------------------------------------------------------------------ */
 /* Document slot                                                       */
 /* ------------------------------------------------------------------ */
-function DocSlot({ doc, uploaded, breakdown, requested, uploading, onUpload, readOnly }) {
+function DocSlot({ doc, uploaded, breakdown, flags = [], requested, uploading, onUpload, readOnly, onView }) {
   const [open, setOpen] = useState(false);
   const [drag, setDrag] = useState(false);
-  const verified = breakdown?.status === 'Verified';
-  const problem = breakdown && breakdown.status && breakdown.status !== 'Verified' && breakdown.status !== 'Missing';
+  const genuine = ['source', 'original'].includes(uploaded?.source_status);
+  const verified = !!uploaded && flags.length === 0 && (genuine || breakdown?.status === 'Verified');
+  const problem = !!uploaded && flags.length > 0;
   const missingAfterCheck = breakdown?.status === 'Missing';
 
   let badge;
   if (uploading) badge = <Badge tone="info">Reading…</Badge>;
   else if (requested) badge = <Badge tone="warning" icon={AlertTriangle}>Requested</Badge>;
-  else if (verified) badge = <Badge tone="success" icon={CheckCircle2}>Matches</Badge>;
-  else if (problem) badge = <Badge tone={scoreTone(breakdown.score)} icon={AlertTriangle}>{breakdown.status === 'Rejected' ? 'Does not match' : 'Needs a look'}</Badge>;
+  else if (verified) badge = <Badge tone="success" icon={CheckCircle2}>{genuine ? 'Confirmed genuine' : 'Details agree'}</Badge>;
+  else if (problem) badge = <Badge tone="warning" icon={AlertTriangle}>Look at this</Badge>;
   else if (uploaded) badge = <Badge tone="neutral" icon={FileText}>Uploaded</Badge>;
   else badge = <Badge tone={missingAfterCheck ? 'danger' : 'neutral'}>{missingAfterCheck ? 'Missing' : 'Not uploaded'}</Badge>;
 
@@ -56,12 +59,10 @@ function DocSlot({ doc, uploaded, breakdown, requested, uploading, onUpload, rea
         </div>
       </div>
 
-      {(breakdown?.reason || uploaded?.duplicate_hash_flag || uploaded?.tamper_hints?.length > 0 || uploaded?.quality?.warnings?.length > 0) && (
-        <div className="mx-4 mb-3 space-y-1 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          {breakdown?.reason && <div>• {breakdown.reason}</div>}
-          {uploaded?.duplicate_hash_flag ? <div>• This exact file was already used in another application.</div> : null}
-          {uploaded?.tamper_hints?.map((h) => <div key={h}>• {h}</div>)}
-          {uploaded?.quality?.warnings?.map((w) => <div key={w}>• Photo quality: {w}. A clearer photo improves accuracy.</div>)}
+      {(flags.length > 0 || uploaded?.quality?.warnings?.length > 0) && (
+        <div className="mx-4 mb-3 space-y-1.5 rounded-xl bg-amber-50 px-3.5 py-3 text-[13px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-200">
+          {flags.map((f) => <p key={f.key}>{f.text}</p>)}
+          {uploaded?.quality?.warnings?.length > 0 && <p>The photo is not very clear. A sharper one is easier to read.</p>}
         </div>
       )}
 
@@ -69,7 +70,7 @@ function DocSlot({ doc, uploaded, breakdown, requested, uploading, onUpload, rea
         <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-1 text-[13px] font-medium text-muted hover:text-ink" aria-expanded={open}>
           What is this? <ChevronDown className={cx('h-3.5 w-3.5 transition', open && 'rotate-180')} />
         </button>
-        {uploaded && <span className="min-w-0 flex-1 truncate text-right text-xs text-muted" title={uploaded.file_name}>{uploaded.file_name}</span>}
+        {uploaded?.has_file ? <button onClick={() => onView({ doc: uploaded, page: 1 })} className="min-w-0 flex-1 truncate text-right text-[13px] font-medium text-brand-700 hover:underline dark:text-brand-300" title={uploaded.file_name}>View</button> : uploaded && <span className="min-w-0 flex-1 truncate text-right text-xs text-muted">{uploaded.file_name}</span>}
         {!readOnly && (
           <label className={cx('btn btn-sm shrink-0', uploaded ? 'btn-secondary' : 'btn-primary', uploading && 'pointer-events-none opacity-60')}>
             {uploading ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
@@ -122,7 +123,7 @@ function StepCard({ n, title, subtitle, done, active, icon: Icon, right, childre
 /* ------------------------------------------------------------------ */
 /* Detail view                                                         */
 /* ------------------------------------------------------------------ */
-function VerificationDetail({ app, land, refresh, navigate }) {
+function VerificationDetail({ app, user, land, refresh, navigate }) {
   const toast = useToast();
   const pr = progressOf(app);
   const st = appStatus(app);
@@ -137,6 +138,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
   const [busy, setBusy] = useState('');
   const [cert, setCert] = useState(null);
   const [comment, setComment] = useState('');
+  const [view, setView] = useState(null);
 
   useEffect(() => {
     setCert(null);
@@ -198,7 +200,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
   const runCheck = () => action('check', async () => {
     const res = await api(`/applications/${app.id}/verify`, { method: 'POST' });
     await refresh();
-    if (res.autoResult === 'Issues') toast.warning('Some things don’t match', 'See what to fix in step 3.');
+    if (res.autoResult === 'Issues') toast.warning(res.warnings ? `${res.warnings} warning${res.warnings > 1 ? 's' : ''} found` : 'Some papers are missing', 'See step 3.');
     else toast.success('Sent to an officer', 'They will check official records next.');
   });
 
@@ -253,6 +255,8 @@ function VerificationDetail({ app, land, refresh, navigate }) {
 
       <Alert tone={pr.next.tone} title={pr.next.title}>{pr.next.text}</Alert>
 
+      <TrustLevels app={app} wide />
+
       {/* STEP 1: DOCUMENTS */}
       <StepCard
         n={1}
@@ -281,7 +285,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
               key={d.key}
               doc={d}
               uploaded={docByType[d.key]}
-              breakdown={app.doc_breakdown?.[d.key]}
+              breakdown={app.auto_result ? app.doc_breakdown?.[d.key] : undefined} flags={app.flags.filter((f) => f.doc_type === d.key && !f.review)} onView={setView}
               requested={pr.requested.includes(d.key)}
               uploading={uploading[d.key]}
               onUpload={upload}
@@ -295,12 +299,17 @@ function VerificationDetail({ app, land, refresh, navigate }) {
             <p className="mt-1 mb-4 text-sm text-muted">Not every sale needs them. An officer may ask for one.</p>
             <div className="grid gap-4 md:grid-cols-2">
               {extras.map((d) => (
-                <DocSlot key={d.key} doc={d} uploaded={docByType[d.key]} breakdown={app.doc_breakdown?.[d.key]} requested={pr.requested.includes(d.key)} uploading={uploading[d.key]} onUpload={upload} readOnly={locked} />
+                <DocSlot key={d.key} doc={d} uploaded={docByType[d.key]} breakdown={app.auto_result ? app.doc_breakdown?.[d.key] : undefined} flags={app.flags.filter((f) => f.doc_type === d.key && !f.review)} onView={setView} requested={pr.requested.includes(d.key)} uploading={uploading[d.key]} onUpload={upload} readOnly={locked} />
               ))}
             </div>
           </div>
         )}
       </StepCard>
+
+      <section className="card p-5 sm:p-6">
+        <h2 className="mb-2 text-[17px] font-semibold">Past owners</h2>
+        <Ownership app={app} user={user} refresh={refresh} />
+      </section>
 
       {/* STEP 2: SELLER CONSENT */}
       <StepCard
@@ -352,7 +361,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         n={3}
         icon={ScanSearch}
         title="Automatic check"
-        subtitle={pr.checked ? `${Math.round(app.confidence_score)}% of what we compared matches` : 'We compare names, survey numbers, dates and prices.'}
+        subtitle="We compare names, survey numbers, sizes and prices, and look for signs of editing."
         done={pr.steps[2].done}
         active={active === 'check'}
         right={
@@ -374,44 +383,10 @@ function VerificationDetail({ app, land, refresh, navigate }) {
             {missingCount > 0 ? `You can run the check now, but ${missingCount} missing document${missingCount > 1 ? 's' : ''} will be listed as missing.` : 'Everything is ready. Run the check.'}
           </p>
         )}
-        {pr.checked && (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted">Per-document scores</div>
-              <div className="mt-3 space-y-3">
-                {DOCUMENTS.map((d) => {
-                  const b = app.doc_breakdown?.[d.key] || { score: 0, status: 'Missing' };
-                  return (
-                    <div key={d.key}>
-                      <div className="mb-1 flex justify-between text-sm"><span className="text-ink">{d.title}</span><span className="tabular-nums text-muted">{b.score}%</span></div>
-                      <ProgressBar value={b.score} tone={scoreTone(b.score)} />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="space-y-4">
-              {app.rejection_reasons?.length > 0 ? (
-                <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 dark:border-rose-900 dark:bg-rose-950/30">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-rose-800 dark:text-rose-200"><AlertTriangle className="h-4 w-4" /> Findings to fix</div>
-                  <ul className="mt-2 space-y-1.5 text-sm text-rose-900/90 dark:text-rose-200/90">
-                    {app.rejection_reasons.map((r) => <li key={r}>• {r}</li>)}
-                  </ul>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-                  <CheckCircle2 className="h-5 w-5" /> The documents match each other.
-                </div>
-              )}
-              {app.risk_signals?.length > 0 && (
-                <div className="rounded-2xl border border-line p-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-ink"><ShieldAlert className="h-4 w-4 text-amber-600" /> Fraud signals ({app.risk_score || 0}/100)</div>
-                  <ul className="mt-2 space-y-1.5 text-sm text-muted">
-                    {app.risk_signals.map((r) => <li key={r}>• {r.replace(/\s*\(\+\d+\)$/, '')}</li>)}
-                  </ul>
-                </div>
-              )}
-            </div>
+        {(pr.checked || app.flags.length > 0) && (
+          <div className="space-y-8">
+            <div><h3 className="mb-4 text-lg font-semibold">{app.flags.length ? 'Look into these' : 'Warnings'}</h3><Flags app={app} refresh={refresh} onView={setView} /></div>
+            <div><h3 className="mb-2 text-lg font-semibold">What each paper says</h3><Comparison app={app} onView={setView} /></div>
           </div>
         )}
       </StepCard>
@@ -430,7 +405,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-muted">Certificate ID</div>
               <div className="mt-1 flex items-center gap-3"><BadgeCheck className="stamp-in h-9 w-9 text-brand-600" /><span className="font-mono text-lg font-semibold text-ink">{cert.cert_id}</span></div>
-              <p className="mt-2 text-sm text-muted">Anyone can confirm this certificate is genuine using the link below or by scanning the QR code on the PDF.</p>
+              <p className="mt-2 text-sm text-muted">{cert.expires_at ? `Valid until ${formatDate(cert.expires_at)}, because records can change. ` : ''}Anyone can check it with this link or the QR code.</p>
               <div className="mt-4 flex max-w-xl items-center gap-2 rounded-xl border border-line bg-subtle/60 p-1.5 pl-3">
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-body">{verifyUrl}</span>
                 <Button size="sm" variant="secondary" icon={Copy} onClick={() => { navigator.clipboard?.writeText(verifyUrl); toast.success('Link copied'); }}>Copy</Button>
@@ -447,6 +422,8 @@ function VerificationDetail({ app, land, refresh, navigate }) {
           <p className="text-sm text-muted">Complete steps 1–3 first.</p>
         )}
       </StepCard>
+
+      {app.history.length > 0 && <section className="card p-5 sm:p-6"><h2 className="mb-4 text-[17px] font-semibold">Every decision on record</h2><DecisionHistory app={app} /></section>}
 
       {/* COMMENTS */}
       <section className="card p-5 sm:p-6">
@@ -468,6 +445,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
           <Button type="submit" icon={Send} loading={busy === 'comment'} disabled={!comment.trim()}>Send</Button>
         </form>
       </section>
+      {view && <PageViewer view={view} onClose={() => setView(null)} />}
     </div>
   );
 }
@@ -525,7 +503,7 @@ export default function Verifications({ user, apps, lands, refresh, refreshLands
     }
     return (
       <>
-        <VerificationDetail app={app} land={lands.find((l) => l.id === app.land_id)} refresh={refresh} navigate={navigate} />
+        <VerificationDetail app={app} user={user} land={lands.find((l) => l.id === app.land_id)} refresh={refresh} navigate={navigate} />
         {modal}
       </>
     );

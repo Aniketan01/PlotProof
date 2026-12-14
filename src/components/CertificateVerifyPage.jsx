@@ -28,7 +28,7 @@ export default function CertificateVerifyPage({ certId, navigate }) {
   };
 
   const cert = state.result?.valid ? state.result.certificate : null;
-  const revoked = state.result?.revoked ? state.result.certificate : null;
+  const ended = ['revoked', 'expired'].includes(state.result?.status) ? state.result : null;
 
   return (
     <div className="relative">
@@ -67,7 +67,10 @@ export default function CertificateVerifyPage({ certId, navigate }) {
                 <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2">
                   {[
                     ['Survey number', cert.survey_number, true],
+                    ['District', cert.district || 'Not given'],
                     ['Issued on', formatDate(cert.issued_at)],
+                    ['Valid until', cert.expires_at ? formatDate(cert.expires_at) : 'Not set (sample)'],
+                    ['Decided by', cert.officer_name || 'Not recorded (sample)'],
                     ['Seller', cert.seller_name],
                     ['Buyer', cert.buyer_name]
                   ].map(([k, v, mono]) => (
@@ -86,17 +89,17 @@ export default function CertificateVerifyPage({ certId, navigate }) {
             </div>
           )}
 
-          {revoked && (
+          {ended && (
             <div className="flex items-start gap-4 rounded-3xl border border-rose-200 bg-rose-50 p-6 dark:border-rose-900 dark:bg-rose-950/30">
               <ShieldX className="h-8 w-8 shrink-0 text-rose-600" />
               <div>
-                <div className="text-lg font-semibold text-rose-900 dark:text-rose-200">This certificate is no longer valid</div>
-                <p className="mt-1 text-sm text-rose-900/80 dark:text-rose-200/80">PlotProof cancelled {revoked.cert_id} on {formatDate(revoked.revoked_at)}. Do not rely on it.</p>
+                <div className="text-lg font-semibold text-rose-900 dark:text-rose-200">{ended.status === 'revoked' ? 'This certificate was cancelled' : 'This certificate has expired'}</div>
+                <p className="mt-1 text-sm text-rose-900/80 dark:text-rose-200/80">{ended.status === 'revoked' ? `PlotProof cancelled ${ended.certificate.cert_id} on ${formatDate(ended.certificate.revoked_at)}. Do not rely on it.` : `It was valid until ${formatDate(ended.certificate.expires_at)}. Records may have changed since, so ask for a new check.`}</p>
               </div>
             </div>
           )}
 
-          {!state.loading && (state.error === 'not-found' || (state.result?.valid === false && !revoked)) && (
+          {!state.loading && (state.error === 'not-found' || (state.result?.valid === false && !ended)) && (
             <div className="flex items-start gap-4 rounded-3xl border border-rose-200 bg-rose-50 p-6 animate-scale-in dark:border-rose-900 dark:bg-rose-950/30">
               <ShieldX className="h-8 w-8 shrink-0 text-rose-600" />
               <div>

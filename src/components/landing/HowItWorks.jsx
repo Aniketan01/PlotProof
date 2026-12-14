@@ -67,7 +67,7 @@ function Certificate() {
 const STEPS = [
   { title: 'Add the papers', text: 'Tell us what kind of property it is. We list the papers it needs, and where to get each one. Photos and PDFs both work.', Scene: AddPapers },
   { title: 'We compare them', text: 'PlotProof reads names, survey numbers, sizes, dates and prices in English, Kannada and Hindi, then shows you anything that does not match.', Scene: Compare },
-  { title: 'An officer checks the records', text: 'A person looks up official records such as Kaveri and Bhoomi, writes down the reference numbers, and decides. The computer never approves anything.', Scene: OfficerChecks },
+  { title: 'An officer checks the records', text: 'Papers that agree can still be fake. So a person confirms each one is genuine, looks up records such as Kaveri and Bhoomi, and decides. The computer never approves anything.', Scene: OfficerChecks },
   { title: 'You get a clear answer', text: 'Download the full report for your advocate, and a certificate that anyone can check by scanning its QR code.', Scene: Certificate }
 ];
 

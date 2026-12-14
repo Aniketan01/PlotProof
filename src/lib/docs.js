@@ -85,7 +85,7 @@ export function appStatus(app) {
   if (s === 'More Documents Requested') return { label: 'Action needed', tone: 'warning', hint: 'The officer asked for more documents.' };
   if (d === 'Approved') return { label: 'Approved', tone: 'success', hint: 'Verified. Your certificate is ready.' };
   if (d === 'Rejected') return { label: 'Rejected', tone: 'danger', hint: 'Issues were found. See the findings below.' };
-  if (app.auto_result === 'Issues') return { label: 'Problems found', tone: 'warning', hint: 'Some documents need fixing.' };
+  if (app.auto_result === 'Issues') return { label: 'Warnings found', tone: 'warning', hint: 'Some papers need a look.' };
   if (d === 'Needs Review') return { label: 'With officer', tone: 'info', hint: 'An officer is reviewing your documents.' };
   return { label: 'In progress', tone: 'neutral', hint: 'Upload documents and run the check.' };
 }
