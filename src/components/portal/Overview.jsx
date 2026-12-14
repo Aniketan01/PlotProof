@@ -3,7 +3,7 @@ import { ArrowRight, FileCheck2, Plus, Clock, CheckCircle2, XCircle, ClipboardCh
 import { Alert, Badge, EmptyState, ProgressBar, Skeleton, cx } from '../ui';
 import { appStatus } from '../../lib/docs';
 import { progressOf } from '../../lib/progress';
-import { inrShort, timeAgo } from '../../lib/format';
+import { greetingName, inrShort, timeAgo } from '../../lib/format';
 
 function Stat({ icon: Icon, label, value, tone = 'brand' }) {
   const tones = {
@@ -44,7 +44,7 @@ export function AppRow({ app, onClick }) {
 }
 
 export default function Overview({ user, apps, navigate, loadError }) {
-  const first = user.name.replace(/^Sub-Registrar\s+/i, '').split(' ')[0];
+  const first = greetingName(user.name);
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const isOfficer = user.role === 'officer';
@@ -110,7 +110,7 @@ export default function Overview({ user, apps, navigate, loadError }) {
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat icon={FileCheck2} label={isOfficer ? 'Total applications' : 'Your verifications'} value={apps.length} />
-        <Stat icon={Clock} tone="sky" label={isOfficer ? 'Awaiting review' : 'In progress'} value={count((a) => a.decision === 'Needs Review' || a.decision === 'Pending')} />
+        <Stat icon={Clock} tone="sky" label={isOfficer ? 'Awaiting review' : 'In progress'} value={count((a) => a.decision === 'Needs Review' || (!isOfficer && a.decision === 'Pending'))} />
         <Stat icon={CheckCircle2} label="Approved" value={count((a) => a.decision === 'Approved')} />
         <Stat icon={isOfficer ? AlertTriangle : XCircle} tone="rose" label={isOfficer ? 'High fraud risk' : 'Rejected'} value={isOfficer ? count((a) => a.risk_level === 'High') : count((a) => a.decision === 'Rejected')} />
       </div>
@@ -118,8 +118,8 @@ export default function Overview({ user, apps, navigate, loadError }) {
       {/* Recent list or empty state */}
       {apps.length === 0 ? (
         user.role === 'seller' ? (
-          <EmptyState icon={KeyRound} title="No sales linked to you yet">
-            When a buyer starts a verification for your property, it appears here. You’ll confirm the sale with a one-time code.
+          <EmptyState icon={KeyRound} title="No sales linked to you yet" action={<button onClick={() => navigate('/app/account')} className="btn btn-md btn-primary">{user.phoneVerified ? 'Check my mobile number' : 'Confirm my mobile number'}</button>}>
+            Confirm your mobile number first. Sales where the buyer entered that number then appear here.
           </EmptyState>
         ) : (
           <div className="card p-8 sm:p-10">
@@ -130,10 +130,10 @@ export default function Overview({ user, apps, navigate, loadError }) {
             </div>
             <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                [Upload, 'Upload 7 documents', 'Photos or PDFs are fine'],
+                [Upload, 'Add your documents', 'Photos or PDFs are fine'],
                 [KeyRound, 'Seller confirms', 'With a one-time code'],
-                [ScanSearch, 'Automatic check', 'Under a minute'],
-                [BadgeCheck, 'Get certificate', 'QR-verifiable']
+                [ScanSearch, 'We compare them', 'And list anything that differs'],
+                [BadgeCheck, 'An officer decides', 'Using official records']
               ].map(([Icon, a, b], i) => (
                 <div key={a} className="rounded-2xl border border-line p-4">
                   <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300"><Icon className="h-5 w-5" /><span className="mono text-muted">Step {i + 1}</span></div>

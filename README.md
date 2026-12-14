@@ -1,25 +1,22 @@
 # PlotProof
 
-**Property document verification for Karnataka — clear answers, expert review, certificates anyone can check.**
+**Property document checks for Karnataka, decided by people.**
 
-PlotProof helps people buying property check the seller’s documents *before* they pay. Buyers upload seven documents, the platform reads and cross-checks them (English, ಕನ್ನಡ, हिन्दी), runs fraud checks, collects the seller’s consent by OTP, and a verification officer signs off. The buyer receives a PDF report and a QR-verifiable certificate.
+Buyers add a property and its papers. PlotProof reads them (English, ಕನ್ನಡ, हिन्दी), compares names, survey numbers, dates and prices, and asks the seller to confirm by mobile code. A verification officer then looks up official records, writes down the reference numbers, and decides. The system never approves anything by itself.
 
-> PlotProof is an independent verification service. It is not a government portal and does not register property — registration still happens at the Sub-Registrar office.
+> PlotProof is a private, independent service. It is not a government portal, is not connected to government systems, and does not register property.
 
----
+**Read [docs/GOVERNMENT_READINESS.md](./docs/GOVERNMENT_READINESS.md)** for the legal rules behind the product, the launch checklist and known gaps.
 
-## What’s inside
+## Security and privacy
 
-| For | What they get |
-| --- | --- |
-| **Buyers** | Guided 4-step flow that always shows the next action · plain-language help for every document (“what is it / where to get it”) · drag-and-drop uploads · live progress · messages with the officer · PDF report and certificate |
-| **Sellers** | Their sales in one place · consent by one-time code |
-| **Officers** | Review queue with filters and search · side-by-side document viewer with extracted fields · approve / reject (with reason) / request documents · analytics · full audit log |
-| **Anyone** | Public certificate check at `/verify/<CERT-ID>` · free stamp-duty calculator |
-
-**Checks performed:** fuzzy name matching, survey-number and area cross-checks, EC age (≤ 30 days), current-year tax receipt, double-sale detection, duplicate-file (SHA-256) detection, PDF tamper hints, price vs. guidance value, image-quality checks before OCR, and a Low / Medium / High fraud-risk score.
-
-**Security:** bcrypt passwords, JWT sessions, OTP login with attempt limits, officer 2FA (TOTP), role-based access on every officer action, per-user access to applications and uploaded files, ID numbers never sent to the browser in record listings, rate-limited OTP endpoints, and an audit log of every action. Officer accounts cannot be self-registered.
+- Files encrypted at rest (AES-256-GCM). Full Aadhaar numbers refused on IDs and masked in text.
+- Officers need a password and an authenticator code. Officer accounts are made only with `npm run create-officer`.
+- Buyers see only their own files. Sellers see a sale only after proving the mobile number the buyer entered.
+- Certificates have random IDs and an Ed25519 signature, and can be revoked. The public page masks names.
+- Audit entries are hash-linked, so a changed or removed entry shows up.
+- Consent, withdrawal, data download, erasure and a 90-day grievance queue.
+- Production refuses to start with missing secrets or a demo database.
 
 ---
 
@@ -29,7 +26,6 @@ Requires **Node.js 22.5+** (uses the built-in `node:sqlite`).
 
 ```bash
 npm install
-cp .env.example .env      # then set JWT_SECRET to a long random string
 npm run dev
 ```
 
@@ -42,16 +38,18 @@ In development the login page shows **Try a demo account** (Buyer, Seller, Offic
 | --- | --- | --- |
 | Buyer | anand.verma@citizen.in | CitizenPass@2026 |
 | Seller | priya.nair@property.in | SellerPass@2026 |
-| Officer | registrar.zone1@rev.gov.in | OfficerSecure#99 |
+| Officer | officer@demo.plotproof.in | OfficerSecure#99 |
 
 ## Production
 
 ```bash
+npm run generate-secrets     # put the output in your host's secret settings
 npm run build
-NODE_ENV=production APP_BASE_URL=https://your-domain.com npm start
+OFFICER_PASSWORD='a long passphrase' npm run create-officer -- "Full Name" officer@yourcompany.com
+npm start                    # with NODE_ENV=production and an https APP_BASE_URL
 ```
 
-`npm start` serves both the API and the built website from one Node process on `PORT` (default 5000), so it runs on any Node host (Render, Railway, a VPS…). In production, OTP / 2FA codes are **not** returned by the API — connect an SMS / email provider in `server/index.js` (`/api/auth/otp`, `/api/applications/:id/seller-otp`) and configure SMTP in `.env` for notifications.
+See `.env.example` for every setting. `DB_PATH` and `server/uploads` must be on a persistent, backed-up disk. Seller confirmation needs an SMS gateway (`SMS_WEBHOOK_URL`).
 
 ## Scripts
 
@@ -67,9 +65,11 @@ NODE_ENV=production APP_BASE_URL=https://your-domain.com npm start
 
 ```
 server/
-  index.js               API routes, auth & access control, static hosting
+  app.js                 Security setup, sessions, static hosting
+  routes/                Account & privacy routes; application, officer & certificate routes
   services/              OCR, extraction, fuzzy match, fraud rules, PDFs, stamp duty…
   db/                    SQLite migrations + demo seed data
+shared/propertyRules.js  Property types, required papers and official checks (API + website)
 src/
   App.jsx                Routing, session handling
   lib/                   API client, router, formatting, document guide, progress logic
@@ -79,7 +79,8 @@ src/
     AuthPage.jsx         Sign up / log in (password, one-time code, officer 2FA)
     CertificateVerifyPage.jsx
     StampDutyCalculator.jsx
-    portal/              Dashboard: Overview, Verifications, Review queue, Insights, Properties
+    LegalPages.jsx       Privacy, terms, accessibility, grievances
+    portal/              Dashboard: verifications, review queue, official checks, insights, account
 tests/                   Vitest suites
 ```
 

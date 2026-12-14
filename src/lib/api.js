@@ -70,6 +70,22 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
   return data;
 }
 
+export async function downloadJson(path, filename) {
+  const data = await api(path);
+  saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), filename);
+}
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 /** Download a protected/unprotected file via fetch so we can show progress & errors. */
 export async function downloadFile(path, filename) {
   const headers = {};
@@ -82,13 +98,5 @@ export async function downloadFile(path, filename) {
     } catch { /* ignore */ }
     throw new ApiError(message, res?.status || 0);
   }
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  saveBlob(await res.blob(), filename);
 }

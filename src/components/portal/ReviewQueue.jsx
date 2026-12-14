@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, XCircle, FilePlus2, Search, ShieldAlert, AlertTriangle, MessageSquare, Send, FileText, Download, Eye, ChevronDown, ArrowLeft, Inbox
+  CheckCircle2, XCircle, FilePlus2, Search, ShieldAlert, AlertTriangle, MessageSquare, Send, FileText, Download, Eye, ChevronDown, ArrowLeft, Inbox, ShieldX
 } from 'lucide-react';
 import { api, downloadFile } from '../../lib/api';
-import { DOCUMENTS, appStatus, docTitle, riskTone, scoreTone } from '../../lib/docs';
+import { appStatus, docTitle, optionalFor, requiredFor, riskTone, scoreTone } from '../../lib/docs';
+import { session } from '../../lib/api';
+import { outstandingChecks } from '../../../shared/propertyRules.js';
+import OfficialChecks from './OfficialChecks';
 import { formatDate, inr, timeAgo } from '../../lib/format';
 import { Alert, Badge, Button, EmptyState, Field, Modal, PageHeader, ProgressBar, ScoreRing, Skeleton, Tabs, cx, useToast } from '../ui';
 
@@ -28,8 +31,8 @@ function DocPreview({ doc }) {
     let revoke;
     setUrl('');
     setErr('');
-    if (!doc.file_path) return undefined;
-    fetch(`/api/documents/${doc.id}/file`, { headers: { Authorization: `Bearer ${localStorage.getItem('plotproof_jwt')}` } })
+    if (!doc.has_file) return undefined;
+    fetch(`/api/documents/${doc.id}/file`, { headers: { Authorization: `Bearer ${session.token}` } })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('Could not load file'))))
       .then((b) => {
         revoke = URL.createObjectURL(b);
@@ -37,9 +40,9 @@ function DocPreview({ doc }) {
       })
       .catch((e) => setErr(e.message));
     return () => revoke && URL.revokeObjectURL(revoke);
-  }, [doc.id, doc.file_path]);
+  }, [doc.id, doc.has_file]);
 
-  if (!doc.file_path) {
+  if (!doc.has_file) {
     return <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-2 text-center text-sm text-muted"><FileText className="h-8 w-8" />Sample record — no original file stored.<span className="mono">{doc.file_name}</span></div>;
   }
   if (err) return <div className="flex min-h-[220px] items-center justify-center text-sm text-muted">{err}</div>;
@@ -65,6 +68,15 @@ function ReviewDetail({ app, refresh, onBack }) {
   const [showOcr, setShowOcr] = useState(false);
   const st = appStatus(app);
   const docs = app.documents || [];
+  const DOCUMENTS = requiredFor(app.category);
+  const ALL_DOCS = [...DOCUMENTS, ...optionalFor(app.category)];
+  const approved = app.decision === 'Approved';
+  const blockers = approved ? [] : [
+    ...(app.seller_consent ? [] : ['Seller has not confirmed the sale']),
+    ...(app.auto_result ? [] : ['Buyer has not run the check on the latest documents']),
+    ...DOCUMENTS.filter((d) => !docs.some((x) => x.doc_type === d.key)).map((d) => `Missing: ${d.title}`),
+    ...outstandingChecks(app.category, app.official_checks)
+  ];
   const activeDoc = docs.find((d) => d.id === docId) || docs[0];
 
   useEffect(() => {
@@ -108,19 +120,31 @@ function ReviewDetail({ app, refresh, onBack }) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={st.tone} dot>{st.label}</Badge>
-              <Badge tone={riskTone(app.risk_level)} icon={ShieldAlert}>{app.risk_level} risk · {app.risk_score || 0}/100</Badge>
+              <Badge tone={riskTone(app.risk_level)} icon={ShieldAlert}>{app.risk_level} risk{app.risk_score ? ` · ${app.risk_score}/100` : ''}</Badge>
               {!app.seller_consent && <Badge tone="warning">No seller consent</Badge>}
             </div>
             <h2 className="mt-2 text-xl font-semibold">{app.survey_number} <span className="mono font-normal text-muted">· {app.id}</span></h2>
-            <p className="text-sm text-muted">{app.seller_name} → {app.buyer_name} ({app.buyer_national_id}) · {inr(app.agreed_price_inr)}</p>
+            <p className="text-sm text-muted">{app.seller_name} → {app.buyer_name} · {inr(app.agreed_price_inr)}</p>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-          <Button icon={CheckCircle2} onClick={() => openModal('approve')} disabled={app.decision === 'Approved'}>Approve</Button>
-          <Button variant="danger" icon={XCircle} onClick={() => openModal('reject')} disabled={app.decision === 'Rejected'}>Reject</Button>
-          <Button variant="secondary" icon={FilePlus2} onClick={() => openModal('request')}>Request documents</Button>
+          {approved ? (
+            <Button variant="danger" icon={ShieldX} onClick={() => openModal('revoke')}>Revoke certificate</Button>
+          ) : (
+            <>
+              <Button icon={CheckCircle2} onClick={() => openModal('approve')} disabled={blockers.length > 0}>Approve</Button>
+              <Button variant="danger" icon={XCircle} onClick={() => openModal('reject')} disabled={app.decision === 'Rejected'}>Reject</Button>
+              <Button variant="secondary" icon={FilePlus2} onClick={() => openModal('request')}>Request documents</Button>
+            </>
+          )}
           <Button variant="ghost" icon={Download} className="ml-auto" loading={busy === 'report'} onClick={() => run('report', () => downloadFile(`/applications/${app.id}/report.pdf`, `${app.id}-report.pdf`))}>Report</Button>
         </div>
+        {blockers.length > 0 && (
+          <details className="mt-4 rounded-xl bg-subtle px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium text-ink">Before you can approve: {blockers.length} open item{blockers.length > 1 ? 's' : ''}</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+          </details>
+        )}
       </div>
 
       {(app.rejection_reasons?.length > 0 || app.risk_signals?.length > 0) && (
@@ -140,11 +164,13 @@ function ReviewDetail({ app, refresh, onBack }) {
         </div>
       )}
 
+      <OfficialChecks key={app.id} app={app} refresh={refresh} />
+
       {/* Documents checklist */}
       <div className="card p-5">
         <div className="text-sm font-semibold text-ink">Document checklist</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {DOCUMENTS.map((d) => {
+          {[...DOCUMENTS, ...optionalFor(app.category).filter((d) => docs.some((x) => x.doc_type === d.key))].map((d) => {
             const b = app.doc_breakdown?.[d.key];
             const has = docs.find((x) => x.doc_type === d.key);
             return (
@@ -200,7 +226,7 @@ function ReviewDetail({ app, refresh, onBack }) {
 
       {/* Comments */}
       <div className="card p-5">
-        <div className="flex items-center gap-2 text-sm font-semibold text-ink"><MessageSquare className="h-4 w-4 text-muted" /> Notes & messages</div>
+        <div className="flex items-center gap-2 text-sm font-semibold text-ink"><MessageSquare className="h-4 w-4 text-muted" /> Messages (visible to buyer and seller)</div>
         <div className="mt-3 space-y-2">
           {(app.comments || []).length === 0 && <p className="text-sm text-muted">No messages yet.</p>}
           {(app.comments || []).map((c) => (
@@ -211,7 +237,7 @@ function ReviewDetail({ app, refresh, onBack }) {
           ))}
         </div>
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (comment.trim()) run('comment', async () => { await api(`/applications/${app.id}/comments`, { method: 'POST', body: { comment } }); setComment(''); }); }}>
-          <input className="input" placeholder="Message the buyer or leave an internal note…" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <input className="input" placeholder="Write to the buyer and seller…" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Button type="submit" icon={Send} disabled={!comment.trim()} loading={busy === 'comment'}>Send</Button>
         </form>
       </div>
@@ -222,13 +248,13 @@ function ReviewDetail({ app, refresh, onBack }) {
         onClose={() => setModal(null)}
         size="sm"
         title="Approve this application?"
-        description="The buyer will be notified and can download a QR-verifiable certificate."
+        description="You confirm that you made the official checks yourself. A signed certificate is issued in your name."
         footer={<><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button icon={CheckCircle2} loading={busy === 'Approved'} onClick={() => decide('Approved')}>Approve</Button></>}
       >
         {(app.risk_level === 'High' || app.confidence_score < 60) ? (
           <Alert tone="warning" title="Please double-check">This application has a {app.risk_level.toLowerCase()} fraud risk and a {Math.round(app.confidence_score)}% score.</Alert>
         ) : (
-          <p className="text-sm text-muted">Score {Math.round(app.confidence_score)}% · {app.risk_level} risk · {docs.length} of 7 documents.</p>
+          <p className="text-sm text-muted">Match {Math.round(app.confidence_score)}% · {app.risk_level} risk · {docs.length} documents.</p>
         )}
       </Modal>
 
@@ -246,6 +272,17 @@ function ReviewDetail({ app, refresh, onBack }) {
       </Modal>
 
       <Modal
+        open={modal === 'revoke'}
+        onClose={() => setModal(null)}
+        size="sm"
+        title="Revoke this certificate?"
+        description="The public page will show it as no longer valid. The buyer is told why."
+        footer={<><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button variant="danger" icon={ShieldX} disabled={reason.trim().length < 5} loading={busy === 'revoke'} onClick={() => run('revoke', () => api(`/applications/${app.id}/revoke`, { method: 'POST', body: { reason: reason.trim() } }), ['Certificate revoked'])}>Revoke</Button></>}
+      >
+        <Field label="Reason"><textarea className="input min-h-28" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </Modal>
+
+      <Modal
         open={modal === 'request'}
         onClose={() => setModal(null)}
         title="Request documents"
@@ -253,7 +290,7 @@ function ReviewDetail({ app, refresh, onBack }) {
         footer={<><Button variant="secondary" onClick={() => setModal(null)}>Cancel</Button><Button icon={FilePlus2} disabled={reqDocs.length === 0} loading={busy === 'request'} onClick={requestDocs}>Send request</Button></>}
       >
         <div className="grid gap-2 sm:grid-cols-2">
-          {DOCUMENTS.map((d) => {
+          {ALL_DOCS.map((d) => {
             const on = reqDocs.includes(d.key);
             return (
               <label key={d.key} className={cx('flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition', on ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-900/30' : 'border-line hover:border-line-strong')}>
@@ -278,9 +315,9 @@ export default function ReviewQueue({ apps, refresh, navigate, selectedId }) {
   const groups = useMemo(() => {
     const list = apps || [];
     return {
-      review: list.filter((a) => a.decision === 'Needs Review' || a.decision === 'Pending' || a.status === 'More Documents Requested'),
-      approved: list.filter((a) => a.decision === 'Approved'),
-      rejected: list.filter((a) => a.decision === 'Rejected'),
+      review: list.filter((a) => a.decision === 'Needs Review'),
+      waiting: list.filter((a) => a.decision === 'Pending'),
+      approved: list.filter((a) => a.decision === 'Approved' || a.decision === 'Rejected'),
       all: list
     };
   }, [apps]);
@@ -292,7 +329,7 @@ export default function ReviewQueue({ apps, refresh, navigate, selectedId }) {
 
   return (
     <>
-      <PageHeader eyebrow="Officer workspace" title="Review queue" description="Open an application, compare documents with what we read from them, then approve, reject or ask for more." />
+      <PageHeader eyebrow="Officer workspace" title="Review queue" description="Compare the documents, check the official records, then decide." />
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <div className={cx('space-y-3', selected && 'hidden lg:block')}>
           <Tabs
@@ -301,8 +338,8 @@ export default function ReviewQueue({ apps, refresh, navigate, selectedId }) {
             onChange={setFilter}
             tabs={[
               { value: 'review', label: 'To review', count: groups.review.length },
-              { value: 'approved', label: 'Approved' },
-              { value: 'rejected', label: 'Rejected' },
+              { value: 'waiting', label: 'With buyer' },
+              { value: 'approved', label: 'Done' },
               { value: 'all', label: 'All' }
             ]}
           />

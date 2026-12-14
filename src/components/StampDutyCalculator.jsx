@@ -10,6 +10,8 @@ export default function StampDutyCalculator({ compact = false }) {
   const [price, setPrice] = useState('6000000');
   const [area, setArea] = useState('1200');
   const [rate, setRate] = useState('4500');
+  const [newFlat, setNewFlat] = useState(false);
+  const [rural, setRural] = useState(false);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +23,7 @@ export default function StampDutyCalculator({ compact = false }) {
       try {
         const data = await api('/stamp-duty/calculate', {
           method: 'POST',
-          body: { priceInr: Number(price) || 0, areaSqft: Number(area) || 0, guidanceRatePerSqft: Number(rate) || 0 },
+          body: { priceInr: Number(price) || 0, areaSqft: Number(area) || 0, guidanceRatePerSqft: Number(rate) || 0, newFlat, rural },
           signal: ctrl.signal
         });
         setResult(data);
@@ -36,14 +38,15 @@ export default function StampDutyCalculator({ compact = false }) {
       clearTimeout(id);
       ctrl.abort();
     };
-  }, [price, area, rate]);
+  }, [price, area, rate, newFlat, rural]);
 
   const rows = result
     ? [
         ['Value used for duty', result.dutiableValue, result.estimatedGuidanceValue > result.priceInr ? 'Guidance value is higher than your price, so it is used.' : 'Your agreed price is used.'],
         [`Stamp duty (${result.stampDutyRatePct}%)`, result.baseStampDuty],
-        ['Cess & surcharge', result.surcharge],
-        ['Registration fee (1%)', result.registrationFee]
+        ['Cess (10% of stamp duty)', result.cess],
+        [`Surcharge (${rural ? 3 : 2}% of stamp duty)`, result.surchargeOnly],
+        [`Registration fee (${result.registrationFeePct}%)`, result.registrationFee]
       ]
     : [];
 
@@ -71,9 +74,17 @@ export default function StampDutyCalculator({ compact = false }) {
             <input className="input" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value.replace(/\D/g, ''))} />
           </Field>
         </div>
+        <fieldset className="space-y-2.5">
+          <legend className="sr-only">About the property</legend>
+          {[[rural, setRural, 'It is in a village (gram panchayat) area'], [newFlat, setNewFlat, 'It is a new flat, sold for the first time by the builder']].map(([on, set, label]) => (
+            <label key={label} className="flex cursor-pointer items-center gap-3 text-sm text-ink">
+              <input type="checkbox" className="h-5 w-5 accent-brand-700" checked={on} onChange={(e) => set(e.target.checked)} /> {label}
+            </label>
+          ))}
+        </fieldset>
         <p className="flex items-start gap-2 text-xs leading-relaxed text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Estimate based on standard Karnataka slabs (2% up to ₹20 L, 3% up to ₹45 L, 5% above, plus cess and 1% registration). Confirm the final amount at your Sub-Registrar office.
+          Estimate only. It uses 5% stamp duty (less for some new flats up to ₹45 lakh) and the 2% registration fee that started on 31 August 2025. Check the final amount on the Kaveri portal.
         </p>
       </div>
 
@@ -97,6 +108,11 @@ export default function StampDutyCalculator({ compact = false }) {
             </div>
           ))}
         </div>
+        {result?.buyerTds > 0 && (
+          <p className="mt-5 rounded-xl bg-white/10 p-3 text-xs leading-relaxed text-brand-100">
+            At ₹50 lakh or more, the buyer must also deduct 1% income tax (TDS), about <strong>{inr(result.buyerTds)}</strong>, from the seller’s payment. It is not an extra cost.
+          </p>
+        )}
       </div>
     </div>
   );

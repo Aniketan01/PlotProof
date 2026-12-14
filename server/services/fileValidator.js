@@ -5,7 +5,7 @@ const ALLOWED_EXTENSIONS = new Set(['.pdf', '.jpg', '.jpeg', '.png']);
 const ALLOWED_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const SUSPICIOUS_EDITORS = ['photoshop', 'canva', 'gimp', 'ilovepdf', 'smallpdf', 'foxit', 'sejda', 'paint'];
 
-export function validateFileUpload(file, maxMb = Number(process.env.MAX_FILE_SIZE_MB || 5)) {
+export function validateFileUpload(file, maxMb = Number(process.env.MAX_FILE_SIZE_MB || 10)) {
   const errors = [];
   if (!file) {
     return { valid: false, errors: ['No file provided'] };
@@ -19,6 +19,16 @@ export function validateFileUpload(file, maxMb = Number(process.env.MAX_FILE_SIZ
   const maxBytes = maxMb * 1024 * 1024;
   if (file.size > maxBytes) {
     errors.push(`File exceeds maximum allowed size of ${maxMb} MB.`);
+  }
+
+  // The first bytes must match the claimed type, so a renamed program is refused.
+  if (file.buffer) {
+    const head = file.buffer.subarray(0, 8);
+    const isPdf = file.buffer.subarray(0, 1024).includes('%PDF-');
+    const isPng = head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    const ok = ext === '.pdf' ? isPdf : ext === '.png' ? isPng : isJpg;
+    if (!ok) errors.push('This file is damaged or is not really a PDF, JPG or PNG.');
   }
 
   return { valid: errors.length === 0, errors };

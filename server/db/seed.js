@@ -9,7 +9,7 @@ export function seedDatabase(db) {
     `);
     insertUser.run('Anand Verma', 'anand.verma@citizen.in', '9845012345', 'IND-UID-8839-2210', 'buyer', 'Citizen Land Conveyance', hashPassword('CitizenPass@2026'), null);
     insertUser.run('Priya Nair', 'priya.nair@property.in', '9880098765', 'IND-UID-1102-8874', 'seller', 'Citizen Land Conveyance', hashPassword('SellerPass@2026'), null);
-    insertUser.run('Sub-Registrar S. K. Kulkarni', 'registrar.zone1@rev.gov.in', '9448011223', 'GOV-OFF-4402', 'officer', 'Sub-Registrar Office, Zone 1', hashPassword('OfficerSecure#99'), 'PLOTPROOF_OFFICER_2FA_SECRET');
+    insertUser.run('S. K. Kulkarni', 'officer@demo.plotproof.in', '9448011223', 'PP-OFF-4402', 'officer', 'PlotProof Verification Desk', hashPassword('OfficerSecure#99'), 'PLOTPROOF_OFFICER_2FA_SECRET');
   }
 
   const landCount = db.prepare('SELECT COUNT(*) as cnt FROM lands').get().cnt;
@@ -220,7 +220,18 @@ export function seedDatabase(db) {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       'CERT-2026-001', 'APP-2026-001', 'SY-452/3A', 'Anand Verma', 'Arun Kumar Sharma',
-      12000000, 660000, 120000, '0x94a7c2e1f8b304d5a6c7e8f90123456789abcdef'
+      12000000, 672000, 240000, '0x94a7c2e1f8b304d5a6c7e8f90123456789abcdef'
     );
   }
+
+  // Keep sample records in step with the newer columns
+  db.prepare("UPDATE users SET phone_verified = 1 WHERE email IN ('anand.verma@citizen.in', 'priya.nair@property.in')").run();
+  db.prepare('UPDATE applications SET buyer_user_id = (SELECT id FROM users WHERE users.email = applications.buyer_email) WHERE buyer_user_id IS NULL').run();
+  const place = db.prepare('UPDATE lands SET category = ?, district = ? WHERE id = ? AND category IS NULL');
+  place.run('bengaluru', 'Bengaluru Urban', 'LND-2024-001');
+  place.run('city', 'Mysuru', 'LND-2024-002');
+  place.run('agricultural', 'Dharwad', 'LND-2024-003');
+  place.run('city', 'Dakshina Kannada', 'LND-2024-004');
+  db.prepare("UPDATE applications SET auto_result = CASE decision WHEN 'Approved' THEN 'Passed' WHEN 'Rejected' THEN 'Issues' ELSE 'Review' END WHERE auto_result IS NULL AND decision != 'Pending' AND id IN ('APP-2026-001', 'APP-2026-002', 'APP-2026-003', 'APP-2026-004')").run();
+  db.prepare("INSERT INTO consents (user_id, notice_version) SELECT id, 'demo' FROM users WHERE email IN ('anand.verma@citizen.in', 'priya.nair@property.in') AND id NOT IN (SELECT user_id FROM consents)").run();
 }

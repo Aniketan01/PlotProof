@@ -6,19 +6,17 @@ import { generateVerificationReportPdf, generateTransferCertificatePdf } from '.
 import { getAnalyticsSummary } from '../server/services/analyticsService.js';
 
 describe('Phase 4 — Karnataka Stamp Duty Calculator', () => {
-  it('applies 2%, 3%, 5% Karnataka slabs + 1% registration fee', () => {
-    const low = calculateKarnatakaStampDuty({ priceInr: 1500000, areaSqft: 0 });
-    expect(low.stampDutyRatePct).toBe(2);
-    expect(low.baseStampDuty).toBe(30000);
-    expect(low.registrationFee).toBe(15000);
+  it('charges 5% + cess + surcharge and the 2% registration fee', () => {
+    const r = calculateKarnatakaStampDuty({ priceInr: 12000000 });
+    expect(r).toMatchObject({ stampDutyRatePct: 5, baseStampDuty: 600000, cess: 60000, surchargeOnly: 12000, registrationFee: 240000, totalPayable: 912000, buyerTds: 120000 });
+    expect(calculateKarnatakaStampDuty({ priceInr: 12000000, rural: true }).surchargeOnly).toBe(18000);
+  });
 
-    const mid = calculateKarnatakaStampDuty({ priceInr: 3000000, areaSqft: 0 });
-    expect(mid.stampDutyRatePct).toBe(3);
-
-    const high = calculateKarnatakaStampDuty({ priceInr: 12000000, areaSqft: 2400 });
-    expect(high.stampDutyRatePct).toBe(5);
-    expect(high.surcharge).toBe(60000);
-    expect(high.totalPayable).toBe(780000);
+  it('gives the 2% and 3% rates only to the first sale of a new flat', () => {
+    expect(calculateKarnatakaStampDuty({ priceInr: 1500000 }).stampDutyRatePct).toBe(5);
+    expect(calculateKarnatakaStampDuty({ priceInr: 1500000, newFlat: true }).stampDutyRatePct).toBe(2);
+    expect(calculateKarnatakaStampDuty({ priceInr: 3000000, newFlat: true }).stampDutyRatePct).toBe(3);
+    expect(calculateKarnatakaStampDuty({ priceInr: 1500000 }).buyerTds).toBe(0);
   });
 });
 

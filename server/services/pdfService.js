@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { DOC_LABELS } from '../../shared/propertyRules.js';
 
 const BRAND = '#14624d';
 const BRAND_DARK = '#0b2e25';
@@ -8,15 +9,7 @@ const MUTED = '#64748b';
 const LINE = '#e2e8f0';
 const GOLD = '#b08d2e';
 
-const DOC_LABELS = {
-  buyer_id: 'Buyer ID proof',
-  seller_id: 'Seller ID proof',
-  sale_deed: 'Sale / Title deed',
-  ec: 'Encumbrance Certificate (EC)',
-  tax_receipt: 'Property tax receipt',
-  khata_rtc: 'Khata / RTC land record',
-  sale_agreement: 'Sale agreement'
-};
+const DOC_STATUS = { Verified: 'Matches', Rejected: 'Does not match', 'Needs Review': 'Needs a look' };
 
 const inr = (n) => `INR ${Number(n || 0).toLocaleString('en-IN')}`;
 
@@ -87,7 +80,7 @@ export async function generateVerificationReportPdf(application, documents = [])
     const top = doc.y;
     doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('RESULT', 66, top + 14);
     doc.font('Helvetica-Bold').fontSize(17).fillColor(tone).text(decision, 66, top + 28);
-    doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('CONFIDENCE SCORE', 230, top + 14);
+    doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('DOCUMENT MATCH', 230, top + 14);
     doc.font('Helvetica-Bold').fontSize(17).fillColor(INK).text(`${Math.round(application.confidence_score || 0)}%`, 230, top + 28);
     doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('FRAUD RISK', 390, top + 14);
     doc.font('Helvetica-Bold').fontSize(17).fillColor(INK).text(`${application.risk_level || 'Low'}`, 390, top + 28);
@@ -97,8 +90,11 @@ export async function generateVerificationReportPdf(application, documents = [])
     keyValueRows(doc, [
       ['Application ID', application.id],
       ['Survey number', application.survey_number],
-      ['Buyer', `${application.buyer_name} (${application.buyer_national_id})`],
-      ['Registered owner / seller', application.seller_name],
+      ['Location', application.location],
+      ['Property type', application.categoryLabel],
+      ['Buyer', application.buyer_name],
+      ['Seller (as declared by buyer)', application.seller_name],
+      ['Decided by', application.decided_by ? `${application.decided_by}, ${application.decided_at} UTC` : 'Not decided yet'],
       ['Agreed price', application.agreed_price_inr ? inr(application.agreed_price_inr) : '—']
     ]);
 
@@ -109,7 +105,7 @@ export async function generateVerificationReportPdf(application, documents = [])
         const y = doc.y;
         doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK).text(info.label || DOC_LABELS[key] || key, 50, y, { width: 260 });
         doc.font('Helvetica').fontSize(9.5).fillColor(info.status === 'Verified' ? BRAND : '#b45309')
-          .text(`${info.status} · ${info.score}%`, 320, y, { width: 225, align: 'right' });
+          .text(`${DOC_STATUS[info.status] || info.status} · ${info.score}%`, 320, y, { width: 225, align: 'right' });
         doc.y = Math.max(doc.y, y + 13);
         if (info.reason) {
           doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(info.reason, 50, doc.y, { width: 495 });
@@ -126,6 +122,22 @@ export async function generateVerificationReportPdf(application, documents = [])
         doc.font('Helvetica').fontSize(8.5).fillColor(MUTED)
           .text(`Owner: ${ext.ownerName || '—'}   Survey: ${ext.surveyNumber || '—'}   Area: ${ext.area || '—'}   Price: ${ext.price || '—'}`);
         doc.moveDown(0.3);
+      }
+    }
+
+    if (application.officialChecks?.length) {
+      const STATUS = { pass: 'Cleared', fail: 'Problem found', na: 'Not applicable' };
+      sectionTitle(doc, 'Checks made by the officer on official records');
+      for (const c of application.officialChecks) {
+        if (doc.y > 720) doc.addPage();
+        const y = doc.y;
+        doc.font('Helvetica-Bold').fontSize(9.5).fillColor(INK).text(c.label, 50, y, { width: 370 });
+        const after = doc.y;
+        doc.font('Helvetica').fontSize(9.5).fillColor(c.status === 'pass' ? BRAND : '#b45309').text(STATUS[c.status] || 'Not done', 425, y, { width: 120, align: 'right' });
+        doc.y = after;
+        const detail = [c.reference && `Ref: ${c.reference}`, c.note, c.by && `${c.by}, ${String(c.at).slice(0, 10)}`].filter(Boolean).join('  |  ');
+        if (detail) doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text(detail, 50, doc.y, { width: 495 });
+        doc.moveDown(0.35);
       }
     }
 
@@ -152,28 +164,30 @@ export async function generateTransferCertificatePdf(cert, verifyUrl) {
     doc.rect(22, 22, W - 44, H - 44).lineWidth(2).strokeColor(BRAND_DARK).stroke();
     doc.rect(30, 30, W - 60, H - 60).lineWidth(0.6).strokeColor(GOLD).stroke();
 
-    doc.font('Helvetica-Bold').fontSize(13).fillColor(BRAND).text('PlotProof', 0, 70, { align: 'center', characterSpacing: 2 });
-    doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('INDEPENDENT PROPERTY DOCUMENT VERIFICATION', 0, 88, { align: 'center', characterSpacing: 1.2 });
+    doc.font('Helvetica-Bold').fontSize(13).fillColor(BRAND).text('PlotProof', 0, 70, { width: W, align: 'center', characterSpacing: 2 });
+    doc.font('Helvetica').fontSize(8.5).fillColor(MUTED).text('INDEPENDENT PROPERTY DOCUMENT VERIFICATION', 0, 88, { width: W, align: 'center', characterSpacing: 1.2 });
 
-    doc.font('Times-Bold').fontSize(28).fillColor(INK).text('Certificate of Verification', 0, 130, { align: 'center' });
+    doc.font('Times-Bold').fontSize(28).fillColor(INK).text('Certificate of Verification', 0, 130, { width: W, align: 'center' });
     doc.moveTo(W / 2 - 60, 172).lineTo(W / 2 + 60, 172).lineWidth(1).strokeColor(GOLD).stroke();
 
     doc.font('Helvetica').fontSize(10.5).fillColor('#334155').text(
-      `This is to certify that the property documents submitted for survey number ${cert.survey_number} were examined by PlotProof and found consistent for the transfer described below.`,
+      `This is to certify that the property documents submitted for survey number ${cert.survey_number} were examined by PlotProof and compared with the official records listed in the verification report.`,
       90, 190, { width: W - 180, align: 'center', lineGap: 3 }
     );
 
-    doc.y = 260;
+    doc.y = 258;
     const rows = [
       ['Certificate ID', cert.cert_id],
       ['Application ID', cert.application_id],
       ['Survey number', cert.survey_number],
-      ['Seller (registered owner)', cert.seller_name],
+      ['Location', cert.location || '-'],
+      ['Seller', cert.seller_name],
       ['Buyer', cert.buyer_name],
       ['Agreed consideration', inr(cert.agreed_price_inr)],
       ['Estimated stamp duty', inr(cert.stamp_duty_inr)],
       ['Estimated registration fee', inr(cert.registration_fee_inr)],
-      ['Issued on', cert.issued_at]
+      ['Issued on', `${cert.issued_at} UTC`],
+      ['Verified by', cert.officer_name || '-']
     ];
     for (const [k, v] of rows) {
       const y = doc.y;
@@ -185,12 +199,12 @@ export async function generateTransferCertificatePdf(cert, verifyUrl) {
 
     const qrY = doc.y + 20;
     doc.image(qrBuf, W / 2 - 55, qrY, { width: 110 });
-    doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text('Scan to confirm this certificate is genuine', 0, qrY + 118, { align: 'center' });
-    doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(verifyUrl, 0, qrY + 132, { align: 'center' });
-    doc.font('Courier').fontSize(7.5).fillColor(MUTED).text(`Fingerprint ${cert.cert_hash}`, 0, qrY + 148, { align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(INK).text('Scan to confirm this certificate is genuine', 0, qrY + 118, { width: W, align: 'center' });
+    doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(verifyUrl, 0, qrY + 132, { width: W, align: 'center' });
+    doc.font('Courier').fontSize(7.5).fillColor(MUTED).text(`Signature fingerprint ${cert.cert_hash}`, 0, qrY + 148, { width: W, align: 'center' });
 
     doc.font('Helvetica').fontSize(7.5).fillColor(MUTED).text(
-      'PlotProof is an independent verification service. This certificate confirms document verification only and is not a registered sale deed. Ownership transfer must be registered at the jurisdictional Sub-Registrar office.',
+      'PlotProof is an independent verification service. It is not a government body. This certificate is not proof of ownership, legal advice or a registered sale deed. Ownership changes only when the deed is registered at the Sub-Registrar office.',
       70, H - 95, { width: W - 140, align: 'center', height: 40 }
     );
   });

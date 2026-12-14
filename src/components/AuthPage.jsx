@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Mail, Lock, User, Phone, IdCard, ShieldCheck, CheckCircle2, Home, Store, Sparkles, ArrowLeft, Smartphone } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Mail, Lock, User, Phone, ShieldCheck, CheckCircle2, Home, Store, Sparkles, ArrowLeft, Smartphone } from 'lucide-react';
 import { api } from '../lib/api';
 import { Alert, Button, Field, Logo, OtpInput, Tabs, cx } from './ui';
-
-const SHOW_DEMO = import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true';
 
 const DEMO = [
   { role: 'Buyer', email: 'anand.verma@citizen.in', password: 'CitizenPass@2026' },
   { role: 'Seller', email: 'priya.nair@property.in', password: 'SellerPass@2026' },
-  { role: 'Officer', email: 'registrar.zone1@rev.gov.in', password: 'OfficerSecure#99' }
+  { role: 'Officer', email: 'officer@demo.plotproof.in', password: 'OfficerSecure#99' }
 ];
 
 function IconInput({ icon: Icon, right, className = '', ...props }) {
@@ -30,11 +28,12 @@ function passwordStrength(pw) {
   return [s, ['Too short', 'Weak', 'Okay', 'Good', 'Strong'][s]];
 }
 
-export default function AuthPage({ mode, navigate, onAuthenticated }) {
+export default function AuthPage({ demo, mode, navigate, onAuthenticated }) {
   const isSignup = mode === 'signup';
   const [method, setMethod] = useState('password');
   const [role, setRole] = useState('buyer');
-  const [form, setForm] = useState({ name: '', email: '', phone: '', nationalId: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [consent, setConsent] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -58,7 +57,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) && !(method === 'otp' && /^\d{10}$/.test(form.email.trim()))) {
       fe.email = method === 'otp' ? 'Enter your email or 10-digit mobile number.' : 'Enter a valid email address.';
     }
-    if (isSignup && form.nationalId.trim().length < 5) fe.nationalId = 'Enter your Aadhaar or PAN number.';
+    if (isSignup && !consent) fe.consent = 'Please tick this box to continue.';
     if (isSignup && form.phone && !/^\d{10}$/.test(form.phone.trim())) fe.phone = 'Mobile number should be 10 digits.';
     if ((isSignup || method === 'password') && form.password.length < (isSignup ? 8 : 1)) {
       fe.password = isSignup ? 'Use at least 8 characters.' : 'Enter your password.';
@@ -83,7 +82,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
     e.preventDefault();
     if (twoFa) {
       return run(async () => {
-        const data = await api('/auth/verify-2fa', { method: 'POST', body: { email: twoFa.email, totpCode: totp } });
+        const data = await api('/auth/verify-2fa', { method: 'POST', body: { pendingToken: twoFa.pendingToken, totpCode: totp } });
         onAuthenticated(data.token, data.user);
       });
     }
@@ -99,7 +98,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
       return run(async () => {
         const data = await api('/auth/register', {
           method: 'POST',
-          body: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), nationalId: form.nationalId.trim(), password: form.password, role }
+          body: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), password: form.password, role, consent }
         });
         onAuthenticated(data.token, data.user);
       });
@@ -115,7 +114,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
     return run(async () => {
       const data = await api('/auth/login', { method: 'POST', body: { email: form.email.trim(), password: form.password } });
       if (data.requires2fa) {
-        setTwoFa({ email: data.email, demoTotp: data.demoTotp });
+        setTwoFa({ pendingToken: data.pendingToken, demoTotp: data.demoTotp });
         setTotp('');
         return;
       }
@@ -144,7 +143,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
   let subtitle = isSignup ? 'Free to start. Takes less than a minute.' : 'Log in to continue your property verification.';
   if (otpStage) {
     title = 'Enter your code';
-    subtitle = `We sent a 6-digit code to ${form.email.trim()}.`;
+    subtitle = `If ${form.email.trim()} has an account, a 6-digit code is on its way.`;
   }
   if (twoFa) {
     title = 'Two-step verification';
@@ -157,15 +156,15 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
       <aside className="relative hidden overflow-hidden bg-brand-900 p-12 text-white lg:flex lg:flex-col lg:justify-between dark:bg-brand-950">
         <div className="grid-bg absolute inset-0 opacity-30 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
         <div className="relative">
-          <span className="badge border-white/15 bg-white/10 text-brand-100"><ShieldCheck className="h-3.5 w-3.5" /> Trusted property checks</span>
+          <span className="badge border-white/15 bg-white/10 text-brand-100"><ShieldCheck className="h-3.5 w-3.5" /> Independent property checks</span>
           <h2 className="mt-8 max-w-md font-display text-4xl leading-tight font-semibold text-white">
             Every document checked. Every step explained.
           </h2>
           <ul className="mt-10 space-y-5">
             {[
-              ['Guided from start to finish', 'We always show you the next step — no legal knowledge needed.'],
-              ['Fraud checks on every file', 'Double sales, tampered PDFs, name mismatches and old ECs.'],
-              ['Certificate anyone can verify', 'Share a QR-coded certificate with your bank or family.']
+              ['Guided from start to finish', 'We always show you the next step, in plain words.'],
+              ['A person makes every decision', 'The system compares your papers. An officer checks official records.'],
+              ['Certificate anyone can verify', 'Scan the QR code to see whether it is genuine and still valid.']
             ].map(([a, b]) => (
               <li key={a} className="flex gap-3.5">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-300" />
@@ -177,7 +176,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-brand-100/50">PlotProof is an independent verification service. Your documents are encrypted and only visible to you and your assigned officer.</p>
+        <p className="relative text-xs text-brand-100/50">PlotProof is a private service and is not a government website. Uploaded files are encrypted.</p>
       </aside>
 
       {/* Form */}
@@ -262,7 +261,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
                 )}
 
                 {isSignup && (
-                  <Field label="Full name" hint="Exactly as it appears on your Aadhaar or PAN" error={fieldErrors.name} htmlFor="name">
+                  <Field label="Full name" hint="As it appears on your ID" error={fieldErrors.name} htmlFor="name">
                     <IconInput id="name" icon={User} autoComplete="name" placeholder="Anand Kumar Verma" value={form.name} onChange={set('name')} className={fieldErrors.name && 'input-error'} />
                   </Field>
                 )}
@@ -272,14 +271,9 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
                 </Field>
 
                 {isSignup && (
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="Mobile number" optional error={fieldErrors.phone} htmlFor="phone">
-                      <IconInput id="phone" icon={Phone} inputMode="numeric" autoComplete="tel-national" placeholder="98450 12345" value={form.phone} onChange={(e) => set('phone')({ target: { value: e.target.value.replace(/\D/g, '').slice(0, 10) } })} className={fieldErrors.phone && 'input-error'} />
-                    </Field>
-                    <Field label="Aadhaar / PAN" error={fieldErrors.nationalId} htmlFor="nid">
-                      <IconInput id="nid" icon={IdCard} placeholder="ABCDE1234F" value={form.nationalId} onChange={set('nationalId')} className={cx('uppercase', fieldErrors.nationalId && 'input-error')} />
-                    </Field>
-                  </div>
+                  <Field label="Mobile number" optional error={fieldErrors.phone} htmlFor="phone">
+                    <IconInput id="phone" icon={Phone} inputMode="numeric" autoComplete="tel-national" placeholder="98450 12345" value={form.phone} onChange={(e) => set('phone')({ target: { value: e.target.value.replace(/\D/g, '').slice(0, 10) } })} className={fieldErrors.phone && 'input-error'} />
+                  </Field>
                 )}
 
                 {(isSignup || method === 'password') && (
@@ -314,6 +308,18 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
               </>
             )}
 
+            {isSignup && !otpStage && !twoFa && (
+              <div>
+                <label className="flex cursor-pointer items-start gap-3 text-sm">
+                  <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-brand-700" checked={consent} onChange={(e) => { setConsent(e.target.checked); setFieldErrors((fe) => ({ ...fe, consent: undefined })); }} />
+                  <span>
+                    I am 18 or older. I agree to the <a href="/terms" target="_blank" rel="noopener" className="font-semibold text-brand-700 underline dark:text-brand-300">terms</a>, and to PlotProof using my details and documents to check property papers for me, as explained in the <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-brand-700 underline dark:text-brand-300">privacy notice</a>. I can withdraw this at any time.
+                  </span>
+                </label>
+                {fieldErrors.consent && <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.consent}</p>}
+              </div>
+            )}
+
             {error && <Alert tone="danger">{error}</Alert>}
 
             <Button type="submit" size="lg" className="w-full" loading={busy} iconRight={ArrowRight}>
@@ -334,7 +340,7 @@ export default function AuthPage({ mode, navigate, onAuthenticated }) {
             <p className="mt-4 text-center text-xs text-muted">Are you a verification officer? Officer accounts are created by your administrator.</p>
           )}
 
-          {SHOW_DEMO && !otpStage && !twoFa && (
+          {demo && !otpStage && !twoFa && (
             <div className="mt-10 rounded-2xl border border-dashed border-line-strong p-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
                 <Sparkles className="h-3.5 w-3.5" /> Try a demo account

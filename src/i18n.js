@@ -17,17 +17,17 @@ const resources = {
       hero_badge: 'Built for Karnataka property purchases',
       hero_title_1: 'Buy property with',
       hero_title_2: 'proof, not promises.',
-      hero_desc: 'Upload the seller’s documents and PlotProof checks every one of them — names, survey numbers, loans, tax and tampering — then an expert officer signs off. You get a clear answer and a QR-verified certificate.',
+      hero_desc: 'Upload the property papers. PlotProof compares names, survey numbers, dates and prices, then an officer checks official records. You get a clear report before you pay.',
       hero_cta: 'Start a free check',
       hero_cta_2: 'See how it works',
 
       portal_overview: 'Overview',
       portal_applications: 'My verifications',
-      portal_properties: 'Property records',
+      portal_properties: 'Properties',
       portal_calculator: 'Stamp duty calculator',
       portal_officer: 'Review queue',
       portal_insights: 'Insights & audit',
-      portal_help: 'Help & guide'
+      portal_account: 'Privacy & account'
     }
   },
   kn: {
@@ -45,17 +45,17 @@ const resources = {
       hero_badge: 'ಕರ್ನಾಟಕದ ಆಸ್ತಿ ಖರೀದಿಗಾಗಿ ನಿರ್ಮಿಸಲಾಗಿದೆ',
       hero_title_1: 'ಆಸ್ತಿಯನ್ನು ಖರೀದಿಸಿ',
       hero_title_2: 'ಭರವಸೆಯಿಂದಲ್ಲ, ಪುರಾವೆಯಿಂದ.',
-      hero_desc: 'ಮಾರಾಟಗಾರರ ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. PlotProof ಪ್ರತಿಯೊಂದನ್ನೂ ಪರಿಶೀಲಿಸುತ್ತದೆ — ಹೆಸರು, ಸರ್ವೆ ಸಂಖ್ಯೆ, ಸಾಲ, ತೆರಿಗೆ ಮತ್ತು ತಿದ್ದುಪಡಿ — ನಂತರ ಪರಿಣಿತ ಅಧಿಕಾರಿ ಅನುಮೋದಿಸುತ್ತಾರೆ. ನಿಮಗೆ ಸ್ಪಷ್ಟ ಉತ್ತರ ಮತ್ತು QR ಪರಿಶೀಲಿತ ಪ್ರಮಾಣಪತ್ರ ಸಿಗುತ್ತದೆ.',
+      hero_desc: 'ಆಸ್ತಿಯ ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. PlotProof ಹೆಸರು, ಸರ್ವೆ ಸಂಖ್ಯೆ, ದಿನಾಂಕ ಮತ್ತು ಬೆಲೆಯನ್ನು ಹೋಲಿಸುತ್ತದೆ. ನಂತರ ನಮ್ಮ ಅಧಿಕಾರಿ ಅಧಿಕೃತ ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ. ಹಣ ಪಾವತಿಸುವ ಮೊದಲು ನಿಮಗೆ ಸ್ಪಷ್ಟ ವರದಿ ಸಿಗುತ್ತದೆ.',
       hero_cta: 'ಉಚಿತ ಪರಿಶೀಲನೆ ಪ್ರಾರಂಭಿಸಿ',
       hero_cta_2: 'ಇದು ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ',
 
       portal_overview: 'ಅವಲೋಕನ',
       portal_applications: 'ನನ್ನ ಪರಿಶೀಲನೆಗಳು',
-      portal_properties: 'ಆಸ್ತಿ ದಾಖಲೆಗಳು',
+      portal_properties: 'ಆಸ್ತಿಗಳು',
       portal_calculator: 'ಮುದ್ರಾಂಕ ಶುಲ್ಕ ಲೆಕ್ಕಾಚಾರ',
       portal_officer: 'ಪರಿಶೀಲನಾ ಸರತಿ',
       portal_insights: 'ಒಳನೋಟ ಮತ್ತು ಲೆಕ್ಕಪರಿಶೋಧನೆ',
-      portal_help: 'ಸಹಾಯ ಮತ್ತು ಮಾರ್ಗದರ್ಶಿ'
+      portal_account: 'ಗೌಪ್ಯತೆ ಮತ್ತು ಖಾತೆ'
     }
   },
   hi: {
@@ -73,17 +73,17 @@ const resources = {
       hero_badge: 'कर्नाटक में संपत्ति खरीद के लिए बनाया गया',
       hero_title_1: 'संपत्ति खरीदें',
       hero_title_2: 'वादों पर नहीं, सबूत पर।',
-      hero_desc: 'विक्रेता के दस्तावेज़ अपलोड करें। PlotProof हर दस्तावेज़ की जाँच करता है — नाम, सर्वे नंबर, कर्ज़, टैक्स और छेड़छाड़ — फिर एक विशेषज्ञ अधिकारी मंज़ूरी देता है। आपको स्पष्ट जवाब और QR-सत्यापित प्रमाणपत्र मिलता है।',
+      hero_desc: 'संपत्ति के दस्तावेज़ अपलोड करें। PlotProof नाम, सर्वे नंबर, तारीख और कीमत का मिलान करता है। फिर हमारा अधिकारी आधिकारिक रिकॉर्ड जाँचता है। भुगतान से पहले आपको स्पष्ट रिपोर्ट मिलती है।',
       hero_cta: 'मुफ़्त जाँच शुरू करें',
       hero_cta_2: 'देखें यह कैसे काम करता है',
 
       portal_overview: 'अवलोकन',
       portal_applications: 'मेरी जाँचें',
-      portal_properties: 'संपत्ति रिकॉर्ड',
+      portal_properties: 'संपत्तियाँ',
       portal_calculator: 'स्टांप ड्यूटी कैलकुलेटर',
       portal_officer: 'समीक्षा कतार',
       portal_insights: 'इनसाइट्स और ऑडिट',
-      portal_help: 'मदद और गाइड'
+      portal_account: 'गोपनीयता और खाता'
     }
   }
 };

@@ -1,4 +1,5 @@
 import { fuzzyMatchName } from './fuzzyMatch.js';
+import { requiredDocs, optionalDocs } from '../../shared/propertyRules.js';
 import {
   checkDuplicateSale,
   checkDocumentExpiry,
@@ -6,15 +7,13 @@ import {
   calculateFraudRisk
 } from './fraudRules.js';
 
-export const REQUIRED_DOC_TYPES = [
-  { key: 'buyer_id', label: 'Buyer ID Proof (Aadhaar / PAN)', weight: 15 },
-  { key: 'seller_id', label: 'Seller ID Proof', weight: 15 },
-  { key: 'sale_deed', label: 'Sale Deed / Title Deed', weight: 20 },
-  { key: 'ec', label: 'Encumbrance Certificate (EC)', weight: 15 },
-  { key: 'tax_receipt', label: 'Property Tax Receipt', weight: 10 },
-  { key: 'khata_rtc', label: 'Khata / RTC / Survey Records', weight: 15 },
-  { key: 'sale_agreement', label: 'Sale Agreement', weight: 10 }
-];
+export const REQUIRED_DOC_TYPES = requiredDocs();
+
+/** "Sy. No. 45 / 2A", "SY-45/2A" and "45/2a" are the same survey number. */
+export const normaliseSurvey = (value) => String(value || '')
+  .toUpperCase()
+  .replace(/^(SURVEY|SY|S)\.?\s*(NO|NUMBER)?\.?[\s:-]*/, '')
+  .replace(/\s+/g, '');
 
 export function evaluateApplicationVerification(application, land, documents = [], options = {}) {
   const { db = null, now = new Date() } = options;
@@ -31,8 +30,11 @@ export function evaluateApplicationVerification(application, land, documents = [
   let tamperHintsCount = 0;
   let duplicateHashCount = 0;
 
-  for (const reqDoc of REQUIRED_DOC_TYPES) {
+  const required = requiredDocs(land?.category);
+  const totalWeight = required.reduce((sum, d) => sum + d.weight, 0);
+  for (const reqDoc of [...required, ...optionalDocs(land?.category)]) {
     const doc = docByType.get(reqDoc.key);
+    if (!doc && !reqDoc.weight) continue; // optional and not uploaded
     if (!doc) {
       docBreakdown[reqDoc.key] = { label: reqDoc.label, score: 0, status: 'Missing', reason: `${reqDoc.label} missing` };
       reasons.push(`${reqDoc.label} missing`);
@@ -84,7 +86,7 @@ export function evaluateApplicationVerification(application, land, documents = [
 
     // Survey number cross-check
     if (extracted.surveyNumber && land?.survey_number) {
-      if (extracted.surveyNumber.toUpperCase() === land.survey_number.toUpperCase()) {
+      if (normaliseSurvey(extracted.surveyNumber) === normaliseSurvey(land.survey_number)) {
         score += 15;
       } else {
         score -= 30;
@@ -113,8 +115,10 @@ export function evaluateApplicationVerification(application, land, documents = [
         docReason = `Owner name mismatch: ${match.score}% match ("${extracted.ownerName}" vs "${expectedName}")`;
         reasons.push(`${reqDoc.label}: ${docReason}`);
       }
-    } else if (doc.confidence_score > 0) {
-      score = Math.max(score, Math.round(doc.confidence_score));
+    } else if (!extracted.surveyNumber) {
+      // Nothing could be compared, so the system must not call this document verified.
+      score = Math.min(score, 60);
+      docReason = docReason || 'We could not read the name or survey number. An officer will check it by eye.';
     }
 
     score = Math.max(0, Math.min(100, Math.round(score)));
@@ -128,7 +132,7 @@ export function evaluateApplicationVerification(application, land, documents = [
       status,
       reason: docReason
     };
-    weightedSum += (score * reqDoc.weight) / 100;
+    weightedSum += (score * reqDoc.weight) / totalWeight;
   }
 
   // Duplicate sale check
@@ -145,11 +149,11 @@ export function evaluateApplicationVerification(application, land, documents = [
 
   // Prior rejected history
   let rejectedHistoryCount = 0;
-  if (db && application.buyer_national_id) {
+  if (db && application.buyer_user_id) {
     rejectedHistoryCount = db.prepare(`
       SELECT COUNT(*) as cnt FROM applications
-      WHERE buyer_national_id = ? AND id != ? AND decision = 'Rejected'
-    `).get(application.buyer_national_id, application.id).cnt;
+      WHERE buyer_user_id = ? AND id != ? AND decision = 'Rejected'
+    `).get(application.buyer_user_id, application.id).cnt;
   }
 
   const fraud = calculateFraudRisk({

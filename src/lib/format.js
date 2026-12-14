@@ -39,10 +39,13 @@ export function timeAgo(value) {
 
 export function initials(name = '') {
   return name
-    .replace(/^(Sub-Registrar|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/i, '')
+    .replace(/^(Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/i, '')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join('');
 }
+
+/** "Meera Rao" is greeted as "Meera", but "S. K. Kulkarni" in full. */
+export const greetingName = (name = '') => (/^\p{L}\.?\s/u.test(name) ? name : name.split(' ')[0]);

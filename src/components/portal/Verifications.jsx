@@ -1,153 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus, ArrowLeft, Download, BadgeCheck, Upload, CheckCircle2, AlertTriangle, ChevronDown, FileText, RefreshCw,
-  KeyRound, ScanSearch, UserCheck, Copy, ExternalLink, MessageSquare, Send, Search, FileCheck2, MapPin, Languages, ShieldAlert
+  KeyRound, ScanSearch, UserCheck, Copy, ExternalLink, MessageSquare, Send, FileCheck2, Languages, ShieldAlert
 } from 'lucide-react';
 import { api, downloadFile } from '../../lib/api';
-import { DOCUMENTS, appStatus, riskTone, scoreTone } from '../../lib/docs';
+import { DOC_BY_KEY, appStatus, optionalFor, requiredFor, riskTone, scoreTone } from '../../lib/docs';
 import { progressOf } from '../../lib/progress';
-import { formatDate, inr, inrShort, timeAgo } from '../../lib/format';
-import { Alert, Badge, Button, EmptyState, Field, Modal, OtpInput, PageHeader, ProgressBar, ScoreRing, Skeleton, Tabs, cx, useToast } from '../ui';
+import { formatDate, inr, timeAgo } from '../../lib/format';
+import { Alert, Badge, Button, EmptyState, Field, OtpInput, PageHeader, ProgressBar, ScoreRing, Skeleton, Tabs, cx, useToast } from '../ui';
 import { AppRow } from './Overview';
-
-/* ------------------------------------------------------------------ */
-/* New verification modal                                              */
-/* ------------------------------------------------------------------ */
-export function NewVerificationModal({ open, onClose, lands, user, onCreated, preselectLandId }) {
-  const toast = useToast();
-  const [step, setStep] = useState(1);
-  const [query, setQuery] = useState('');
-  const [landId, setLandId] = useState('');
-  const [price, setPrice] = useState('');
-  const [buyerName, setBuyerName] = useState(user.name || '');
-  const [buyerId, setBuyerId] = useState(user.nationalId || '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (open) {
-      setStep(preselectLandId ? 2 : 1);
-      setLandId(preselectLandId || '');
-      const l = lands.find((x) => x.id === preselectLandId);
-      setPrice(l ? String(l.valuation_inr) : '');
-      setError('');
-      setQuery('');
-    }
-  }, [open, preselectLandId, lands]);
-
-  const land = lands.find((l) => l.id === landId);
-  const filtered = lands.filter((l) =>
-    [l.survey_number, l.location, l.current_owner, l.id].join(' ').toLowerCase().includes(query.toLowerCase())
-  );
-
-  const create = async () => {
-    if (!buyerName.trim() || buyerId.trim().length < 5) {
-      setError('Please enter the buyer’s name and Aadhaar / PAN.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      const created = await api('/applications', {
-        method: 'POST',
-        body: { landId, buyerName: buyerName.trim(), buyerNationalId: buyerId.trim(), agreedPriceInr: Number(price) || land?.valuation_inr }
-      });
-      toast.success('Verification started', `${created.id} is ready for documents.`);
-      onCreated(created);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title={step === 1 ? 'Which property are you buying?' : 'Confirm the details'}
-      description={step === 1 ? 'Search by survey number, area or owner name.' : 'Check these details match your sale agreement.'}
-      footer={
-        step === 1 ? (
-          <>
-            <Button variant="secondary" onClick={onClose}>Cancel</Button>
-            <Button disabled={!landId} onClick={() => { setPrice(String(land?.valuation_inr || '')); setStep(2); }}>Continue</Button>
-          </>
-        ) : (
-          <>
-            <Button variant="secondary" icon={ArrowLeft} onClick={() => setStep(1)}>Back</Button>
-            <Button loading={busy} onClick={create}>Start verification</Button>
-          </>
-        )
-      }
-    >
-      {step === 1 ? (
-        <div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input className="input pl-10" placeholder="e.g. SY-452/3A or Bangalore" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <div className="mt-4 max-h-[46vh] space-y-2 overflow-y-auto pr-1">
-            {filtered.length === 0 && <p className="py-8 text-center text-sm text-muted">No property matches “{query}”.</p>}
-            {filtered.map((l) => {
-              const taken = l.status === 'Transferred';
-              return (
-                <button
-                  key={l.id}
-                  onClick={() => setLandId(l.id)}
-                  className={cx(
-                    'flex w-full items-start gap-3 rounded-xl border p-4 text-left transition',
-                    landId === l.id ? 'border-brand-500 bg-brand-50/60 ring-4 ring-brand-500/10 dark:bg-brand-900/30' : 'border-line hover:border-line-strong'
-                  )}
-                >
-                  <MapPin className={cx('mt-0.5 h-5 w-5 shrink-0', landId === l.id ? 'text-brand-600' : 'text-muted')} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-ink">{l.survey_number}</span>
-                      <span className="text-sm text-muted">· {l.property_type}</span>
-                      {taken && <Badge tone="warning">Already sold</Badge>}
-                    </div>
-                    <div className="truncate text-sm text-muted">{l.location}</div>
-                    <div className="mt-1 text-xs text-muted">Owner: <span className="text-body">{l.current_owner}</span> · {l.area}</div>
-                  </div>
-                  <div className="text-right text-sm font-semibold text-ink">{inrShort(l.valuation_inr)}</div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {land && (
-            <div className="rounded-xl border border-line bg-subtle/60 p-4 text-sm">
-              <div className="font-semibold text-ink">{land.survey_number} · {land.location}</div>
-              <div className="mt-1 text-muted">Registered owner (seller): <span className="font-medium text-body">{land.current_owner}</span></div>
-              {land.status === 'Transferred' && (
-                <Alert tone="warning" className="mt-3">Our records show this property was already sold. The check will flag this as a possible double sale.</Alert>
-              )}
-            </div>
-          )}
-          <Field label="Agreed sale price" hint={price ? `${inrShort(price)} · Guidance value ${inrShort(land?.guidance_value_inr)}` : 'As written in your sale agreement'}>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-muted">₹</span>
-              <input className="input pl-8" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
-            </div>
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Buyer’s full name" hint="As on Aadhaar / PAN">
-              <input className="input" value={buyerName} onChange={(e) => setBuyerName(e.target.value)} />
-            </Field>
-            <Field label="Buyer’s Aadhaar / PAN">
-              <input className="input uppercase" value={buyerId} onChange={(e) => setBuyerId(e.target.value)} />
-            </Field>
-          </div>
-          {error && <Alert tone="danger">{error}</Alert>}
-        </div>
-      )}
-    </Modal>
-  );
-}
+import NewVerificationModal from './NewVerificationModal';
 
 /* ------------------------------------------------------------------ */
 /* Document slot                                                       */
@@ -162,8 +24,8 @@ function DocSlot({ doc, uploaded, breakdown, requested, uploading, onUpload, rea
   let badge;
   if (uploading) badge = <Badge tone="info">Reading…</Badge>;
   else if (requested) badge = <Badge tone="warning" icon={AlertTriangle}>Requested</Badge>;
-  else if (verified) badge = <Badge tone="success" icon={CheckCircle2}>Verified · {breakdown.score}%</Badge>;
-  else if (problem) badge = <Badge tone={scoreTone(breakdown.score)} icon={AlertTriangle}>{breakdown.status} · {breakdown.score}%</Badge>;
+  else if (verified) badge = <Badge tone="success" icon={CheckCircle2}>Matches</Badge>;
+  else if (problem) badge = <Badge tone={scoreTone(breakdown.score)} icon={AlertTriangle}>{breakdown.status === 'Rejected' ? 'Does not match' : 'Needs a look'}</Badge>;
   else if (uploaded) badge = <Badge tone="neutral" icon={FileText}>Uploaded</Badge>;
   else badge = <Badge tone={missingAfterCheck ? 'danger' : 'neutral'}>{missingAfterCheck ? 'Missing' : 'Not uploaded'}</Badge>;
 
@@ -262,6 +124,9 @@ function VerificationDetail({ app, land, refresh, navigate }) {
   const toast = useToast();
   const pr = progressOf(app);
   const st = appStatus(app);
+  const DOCUMENTS = requiredFor(app.category);
+  const extras = optionalFor(app.category);
+  const locked = app.decision === 'Approved';
   const [uploading, setUploading] = useState({});
   const [lang, setLang] = useState('auto');
   const [otpSent, setOtpSent] = useState(false);
@@ -290,8 +155,9 @@ function VerificationDetail({ app, land, refresh, navigate }) {
     form.append('lang', lang);
     try {
       const res = await api(`/applications/${app.id}/documents`, { method: 'POST', form });
-      const title = DOCUMENTS.find((d) => d.key === docType)?.title;
+      const title = DOC_BY_KEY[docType]?.title;
       if (res.quality?.ok === false) toast.warning(`${title} uploaded`, 'The photo looks a little unclear — consider re-uploading a sharper copy.');
+      else if (!res.readable) toast.info(`${title} uploaded`, 'We could not read the name or number on it. An officer will check it by eye.');
       else toast.success(`${title} uploaded`, res.extracted?.ownerName ? `We read the name “${res.extracted.ownerName}”.` : 'Document read successfully.');
       await refresh();
     } catch (e) {
@@ -317,7 +183,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
     setOtpSent(true);
     setDemoOtp(data.demoOtp || '');
     setOtp('');
-    toast.info('Code sent to the seller', `Ask ${app.seller_name} for the 6-digit code.`);
+    toast.info(data.demoOtp ? 'Demo code created' : 'Code sent to the seller', data.demoOtp ? 'No SMS is sent in demo mode.' : `Sent to ${app.seller_phone_hint}.`);
   });
 
   const confirmOtp = () => action('consent', async () => {
@@ -330,9 +196,8 @@ function VerificationDetail({ app, land, refresh, navigate }) {
   const runCheck = () => action('check', async () => {
     const res = await api(`/applications/${app.id}/verify`, { method: 'POST' });
     await refresh();
-    if (res.decision === 'Approved') toast.success('All checks passed', `Confidence score ${res.overallScore}%.`);
-    else if (res.decision === 'Rejected') toast.error('Issues found', 'See the findings in step 3.');
-    else toast.info('Sent for officer review', 'A few items need a human look.');
+    if (res.autoResult === 'Issues') toast.warning('Some things don’t match', 'See what to fix in step 3.');
+    else toast.success('Sent to an officer', 'They will check official records next.');
   });
 
   const download = (kind) => action(kind, async () => {
@@ -363,7 +228,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
       {/* Header */}
       <div className="card p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center">
-          <ScoreRing score={pr.checked ? app.confidence_score : pr.pct} size={104} label={pr.checked ? 'confidence' : 'complete'} />
+          <ScoreRing score={pr.checked ? app.confidence_score : pr.pct} size={104} label={pr.checked ? 'match' : 'complete'} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={st.tone} dot>{st.label}</Badge>
@@ -391,7 +256,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         n={1}
         icon={FileText}
         title="Upload documents"
-        subtitle={missingCount === 0 ? 'All 7 documents uploaded.' : `${pr.docsDone} of 7 uploaded — ${missingCount} to go.`}
+        subtitle={missingCount === 0 ? 'All required documents added.' : `${pr.docsDone} of ${pr.docsTotal} added, ${missingCount} to go.`}
         done={pr.steps[0].done}
         active={active === 'docs'}
         right={
@@ -407,7 +272,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
           </label>
         }
       >
-        <ProgressBar value={(pr.docsDone / 7) * 100} className="mb-5" />
+        <ProgressBar value={(pr.docsDone / pr.docsTotal) * 100} className="mb-5" />
         <div className="grid gap-4 md:grid-cols-2">
           {DOCUMENTS.map((d) => (
             <DocSlot
@@ -418,9 +283,21 @@ function VerificationDetail({ app, land, refresh, navigate }) {
               requested={pr.requested.includes(d.key)}
               uploading={uploading[d.key]}
               onUpload={upload}
+              readOnly={locked}
             />
           ))}
         </div>
+        {extras.length > 0 && (
+          <div className="mt-8">
+            <h3 className="text-sm font-semibold">Add these if they apply</h3>
+            <p className="mt-1 mb-4 text-sm text-muted">Not every sale needs them. An officer may ask for one.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {extras.map((d) => (
+                <DocSlot key={d.key} doc={d} uploaded={docByType[d.key]} breakdown={app.doc_breakdown?.[d.key]} requested={pr.requested.includes(d.key)} uploading={uploading[d.key]} onUpload={upload} readOnly={locked} />
+              ))}
+            </div>
+          </div>
+        )}
       </StepCard>
 
       {/* STEP 2: SELLER CONSENT */}
@@ -428,16 +305,16 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         n={2}
         icon={KeyRound}
         title="Seller confirms the sale"
-        subtitle={app.seller_consent ? `${app.seller_name} confirmed${app.seller_consented_at ? ` on ${formatDate(app.seller_consented_at)}` : ''}.` : `We send a one-time code to ${app.seller_name}.`}
+        subtitle={app.seller_consent ? `${app.seller_name} confirmed${app.seller_consented_at ? ` on ${formatDate(app.seller_consented_at)}` : ''}.` : `We send a one-time code to the seller’s mobile (${app.seller_phone_hint || 'not given'}).`}
         done={pr.consent}
         active={active === 'consent'}
       >
         {app.seller_consent ? (
-          <div className="flex items-center gap-3 text-sm text-body"><CheckCircle2 className="h-5 w-5 text-brand-600" /> The registered owner has agreed to this sale. Nothing more to do here.</div>
+          <div className="flex items-center gap-3 text-sm text-body"><CheckCircle2 className="h-5 w-5 text-brand-600" /> The person holding the seller’s mobile number agreed to this sale.</div>
         ) : (
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="text-sm leading-relaxed text-muted">
-              <p>Why this matters: it proves the real owner knows about and agrees to this sale — a key protection against fraud.</p>
+              <p>This shows the seller knows about the sale. It does not prove they own the property; that comes from the documents and official records.</p>
               <ol className="mt-3 list-decimal space-y-1 pl-5">
                 <li>Tap <span className="font-medium text-ink">Send code to seller</span>.</li>
                 <li>The seller reads the 6-digit code to you (or logs in and enters it).</li>
@@ -473,7 +350,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         n={3}
         icon={ScanSearch}
         title="Automatic check"
-        subtitle={pr.checked ? `Last run ${timeAgo(app.updated_at)} · score ${Math.round(app.confidence_score)}%` : 'We cross-check names, survey numbers, dates, prices and tampering.'}
+        subtitle={pr.checked ? `${Math.round(app.confidence_score)}% of what we compared matches` : 'We compare names, survey numbers, dates and prices.'}
         done={pr.steps[2].done}
         active={active === 'check'}
         right={
@@ -481,7 +358,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
             variant={pr.checked ? 'secondary' : 'primary'}
             icon={pr.checked ? RefreshCw : ScanSearch}
             loading={busy === 'check'}
-            disabled={!app.seller_consent}
+            disabled={!app.seller_consent || locked || pr.requested.length > 0}
             onClick={runCheck}
             title={!app.seller_consent ? 'The seller must confirm first (step 2)' : undefined}
           >
@@ -492,7 +369,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         {!app.seller_consent && <p className="text-sm text-muted">Available once the seller confirms in step 2.</p>}
         {app.seller_consent && !pr.checked && (
           <p className="text-sm text-muted">
-            {missingCount > 0 ? `You can run the check now, but ${missingCount} missing document${missingCount > 1 ? 's' : ''} will lower your score.` : 'Everything is ready. Run the check to get your score.'}
+            {missingCount > 0 ? `You can run the check now, but ${missingCount} missing document${missingCount > 1 ? 's' : ''} will be listed as missing.` : 'Everything is ready. Run the check.'}
           </p>
         )}
         {pr.checked && (
@@ -521,7 +398,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-                  <CheckCircle2 className="h-5 w-5" /> No problems found in your documents.
+                  <CheckCircle2 className="h-5 w-5" /> The documents match each other.
                 </div>
               )}
               {app.risk_signals?.length > 0 && (
@@ -542,7 +419,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         n={4}
         icon={UserCheck}
         title="Decision & certificate"
-        subtitle={app.decision === 'Approved' ? 'Approved — your certificate is ready.' : app.decision === 'Rejected' ? 'Not approved yet.' : 'An officer signs off once the check is done.'}
+        subtitle={app.decision === 'Approved' ? `Approved by ${app.decided_by || 'an officer'}.` : app.decision === 'Rejected' ? 'Not approved.' : 'An officer checks official records and decides.'}
         done={app.decision === 'Approved'}
         active={active === 'review' || active === 'done'}
       >
@@ -563,7 +440,7 @@ function VerificationDetail({ app, land, refresh, navigate }) {
         ) : app.decision === 'Rejected' ? (
           <p className="text-sm text-muted">Fix the findings in step 3 by uploading corrected documents, then run the check again. You can also message the officer below.</p>
         ) : app.decision === 'Needs Review' ? (
-          <p className="text-sm text-muted">An officer is looking at the flagged items. You’ll see their decision and any comments here.</p>
+          <p className="text-sm text-muted">An officer is checking official records. You’ll see their decision and messages here.</p>
         ) : (
           <p className="text-sm text-muted">Complete steps 1–3 first.</p>
         )}
@@ -596,11 +473,11 @@ function VerificationDetail({ app, land, refresh, navigate }) {
 /* ------------------------------------------------------------------ */
 /* List + routing                                                      */
 /* ------------------------------------------------------------------ */
-export default function Verifications({ user, apps, lands, refresh, navigate, selectedId, loadError }) {
+export default function Verifications({ user, apps, lands, refresh, refreshLands, navigate, selectedId, loadError }) {
   const [filter, setFilter] = useState('all');
   const [newOpen, setNewOpen] = useState(() => new URLSearchParams(window.location.search).has('new'));
   const [preselect, setPreselect] = useState(() => new URLSearchParams(window.location.search).get('land') || '');
-  const canCreate = user.role !== 'seller';
+  const canCreate = user.role === 'buyer';
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -625,6 +502,7 @@ export default function Verifications({ user, apps, lands, refresh, navigate, se
       onClose={closeNew}
       lands={lands}
       user={user}
+      refreshLands={refreshLands}
       preselectLandId={preselect}
       onCreated={async (created) => {
         closeNew();
@@ -673,7 +551,7 @@ export default function Verifications({ user, apps, lands, refresh, navigate, se
           title={canCreate ? 'No verifications yet' : 'Nothing to confirm yet'}
           action={canCreate && <Button icon={Plus} onClick={() => setNewOpen(true)}>Start your first verification</Button>}
         >
-          {canCreate ? 'Pick the property you are buying and we’ll guide you through every document.' : 'When a buyer starts a verification for your property, it will show up here.'}
+          {canCreate ? 'Pick the property you are buying and we’ll guide you through every document.' : 'Confirm your mobile number under “Privacy & account”. Sales where the buyer entered it will show up here.'}
         </EmptyState>
       ) : (
         <>

@@ -4,8 +4,10 @@ import Footer from './components/Footer';
 import LandingPage from './components/LandingPage';
 import AuthPage from './components/AuthPage';
 import CertificateVerifyPage from './components/CertificateVerifyPage';
+import LegalPage, { LEGAL_PATHS } from './components/LegalPages';
 import { useRouter, matchPath } from './lib/router';
 import { api, session } from './lib/api';
+import { greetingName } from './lib/format';
 import { Spinner, useToast } from './components/ui';
 
 const Portal = lazy(() => import('./components/portal/Portal'));
@@ -14,6 +16,14 @@ export default function App() {
   const { path, navigate } = useRouter();
   const toast = useToast();
   const [user, setUser] = useState(() => (session.token ? session.user : null));
+
+  const [demo, setDemo] = useState(false);
+  useEffect(() => { api('/config').then((c) => setDemo(c.demo)).catch(() => {}); }, []);
+
+  const updateUser = useCallback((fresh) => {
+    session.save(null, fresh);
+    setUser(fresh);
+  }, []);
 
   // Validate a restored session quietly in the background
   useEffect(() => {
@@ -42,7 +52,7 @@ export default function App() {
   const onAuthenticated = (token, profile) => {
     session.save(token, profile);
     setUser(profile);
-    toast.success(`Welcome, ${profile.name.split(' ')[0]}!`, profile.role === 'officer' ? 'Your review queue is ready.' : 'Let’s get your property verified.');
+    toast.success(`Welcome, ${greetingName(profile.name)}!`, profile.role === 'officer' ? 'Your review queue is ready.' : 'Let’s get your property verified.');
     navigate(profile.role === 'officer' ? '/app/review' : '/app');
   };
 
@@ -59,9 +69,11 @@ export default function App() {
 
   let page;
   if (isPortal && user) {
-    page = <Portal path={path} navigate={navigate} user={user} />;
+    page = <Portal path={path} navigate={navigate} user={user} onUser={updateUser} />;
   } else if (isAuth) {
-    page = <AuthPage mode={path === '/signup' ? 'signup' : 'login'} navigate={navigate} onAuthenticated={onAuthenticated} />;
+    page = <AuthPage demo={demo} mode={path === '/signup' ? 'signup' : 'login'} navigate={navigate} onAuthenticated={onAuthenticated} />;
+  } else if (LEGAL_PATHS.includes(path)) {
+    page = <LegalPage key={path} path={path} user={user} />;
   } else if (certMatch || path === '/verify') {
     page = <CertificateVerifyPage certId={certMatch?.certId} navigate={navigate} />;
   } else {
@@ -70,8 +82,10 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a href="#main" className="skip-link">Skip to content</a>
+      {demo && <div className="bg-amber-100 px-4 py-1.5 text-center text-xs font-medium text-amber-950">Demo version with sample data. Please do not upload real documents.</div>}
       <Navbar path={path} navigate={navigate} user={user} onLogout={() => logout('You have been signed out.')} />
-      <main className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <Suspense fallback={<div className="flex min-h-[60vh] items-center justify-center"><Spinner className="h-7 w-7" /></div>}>{page}</Suspense>
       </main>
       {!isPortal && !isAuth && <Footer navigate={navigate} />}

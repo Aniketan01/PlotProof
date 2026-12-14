@@ -13,9 +13,11 @@ export function checkDuplicateSale(db, application, land) {
   }
 
   const otherActive = db.prepare(`
-    SELECT id, status FROM applications
-    WHERE survey_number = ? AND id != ? AND status IN ('Submitted', 'Needs Review', 'Approved')
-  `).all(application.survey_number, application.id);
+    SELECT a.id, a.status FROM applications a JOIN lands l ON l.id = a.land_id
+    WHERE UPPER(REPLACE(a.survey_number, ' ', '')) = UPPER(REPLACE(?, ' ', '')) AND a.id != ?
+      AND a.status IN ('Submitted', 'Needs Review', 'More Documents Requested', 'Approved')
+      AND (l.id = ? OR (COALESCE(l.village, '') != '' AND LOWER(l.village) = LOWER(?) AND LOWER(l.taluk) = LOWER(?) AND l.district = ?))
+  `).all(application.survey_number, application.id, land?.id || application.land_id || '', land?.village || '', land?.taluk || '', land?.district || '');
 
   if (otherActive.length > 0) {
     signals.push(

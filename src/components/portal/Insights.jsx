@@ -4,6 +4,7 @@ import { Clock, CheckCircle2, FileCheck2, XCircle, Search } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { Alert, Button, PageHeader, Skeleton, Tabs } from '../ui';
+import PrivacyRequests from './PrivacyRequests';
 
 const tooltipStyle = {
   contentStyle: { background: 'var(--pp-surface)', border: '1px solid var(--pp-line)', borderRadius: 12, fontSize: 12, color: 'var(--pp-ink)' },
@@ -20,10 +21,27 @@ function Kpi({ icon: Icon, label, value }) {
 }
 
 const ACTION_LABELS = {
+  ACCOUNT_CREATED: 'Account created',
+  LOGIN_FAILED: 'Failed login',
+  OFFICER_2FA_FAILED: 'Wrong authenticator code',
+  PHONE_VERIFIED: 'Mobile number confirmed',
+  PROPERTY_ADDED: 'Property added',
+  APPLICATION_STARTED: 'Verification started',
+  DOCUMENT_UPLOADED: 'Uploaded document',
+  DOCUMENT_VIEWED: 'Opened document',
+  SELLER_CODE_SENT: 'Seller code sent',
+  SELLER_CONFIRMED: 'Seller confirmed',
+  OFFICIAL_CHECK: 'Recorded official check',
+  CERTIFICATE_REVOKED: 'Revoked certificate',
+  CONSENT_GIVEN: 'Consent given',
+  CONSENT_WITHDRAWN: 'Consent withdrawn',
+  DATA_EXPORTED: 'Downloaded own data',
+  DATA_ERASED: 'Erased data',
+  PRIVACY_REQUEST: 'Privacy request',
+  PRIVACY_REQUEST_CLOSED: 'Closed privacy request',
   VERIFY_APPLICATION: 'Ran automatic check',
   OFFICER_APPROVED: 'Approved',
   OFFICER_REJECTED: 'Rejected',
-  OFFICER_NEEDS_REVIEW: 'Marked for review',
   ADD_COMMENT: 'Added comment',
   REQUEST_MORE_DOCUMENTS: 'Requested documents',
   OFFICER_2FA_LOGIN: 'Officer login (2FA)'
@@ -34,6 +52,7 @@ export default function Insights() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [logs, setLogs] = useState(null);
+  const [chain, setChain] = useState(null);
   const [filters, setFilters] = useState({ user: '', action: '', from: '' });
 
   const loadLogs = async () => {
@@ -48,6 +67,7 @@ export default function Insights() {
   useEffect(() => {
     api('/analytics').then(setData).catch((e) => setError(e.message));
     loadLogs();
+    api('/audit-logs/verify').then(setChain).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -55,13 +75,13 @@ export default function Insights() {
     <>
       <PageHeader
         eyebrow="Officer workspace"
-        title="Insights & audit"
+        title="Insights and audit"
         description="How verifications are going, and a complete log of every action taken."
-        actions={<Tabs value={tab} onChange={setTab} tabs={[{ value: 'analytics', label: 'Analytics' }, { value: 'audit', label: 'Audit log' }]} />}
+        actions={<Tabs value={tab} onChange={setTab} tabs={[{ value: 'analytics', label: 'Analytics' }, { value: 'audit', label: 'Audit log' }, { value: 'privacy', label: 'Requests' }]} />}
       />
       {error && <Alert tone="danger" className="mb-6">{error}</Alert>}
 
-      {tab === 'analytics' ? (
+      {tab === 'privacy' ? <PrivacyRequests /> : tab === 'analytics' ? (
         !data ? (
           <div className="grid gap-4 sm:grid-cols-4"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
         ) : (
@@ -105,6 +125,10 @@ export default function Insights() {
           </div>
         )
       ) : (
+        <div className="space-y-4">
+        {chain && (chain.intact
+          ? <Alert tone="success">The log is intact: {chain.checked} linked entries checked, none changed or removed in between.</Alert>
+          : <Alert tone="danger" title="The log has been changed">Entry {chain.brokenAt} does not match. Investigate who has access to the database.</Alert>)}
         <div className="card overflow-hidden">
           <form className="grid gap-3 border-b border-line p-4 sm:grid-cols-4" onSubmit={(e) => { e.preventDefault(); loadLogs(); }}>
             <input className="input h-10" placeholder="Person" value={filters.user} onChange={(e) => setFilters({ ...filters, user: e.target.value })} />
@@ -137,6 +161,7 @@ export default function Insights() {
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       )}
     </>

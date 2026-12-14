@@ -9,34 +9,35 @@ import { ScoreRing, cx } from './ui';
 import StampDutyCalculator from './StampDutyCalculator';
 
 const STEPS = [
-  { icon: Upload, title: 'Upload documents', text: 'Add photos or PDFs of the 7 property documents. We tell you exactly what each one is and where to get it.' },
-  { icon: ScanSearch, title: 'Automatic checks', text: 'We read every page in English, Kannada or Hindi and cross-check names, survey numbers, dates and prices.' },
-  { icon: UserCheck, title: 'Expert review', text: 'A verification officer reviews flagged items, can ask for missing papers, and signs off.' },
-  { icon: BadgeCheck, title: 'Get your certificate', text: 'Download a report and a QR certificate your bank, lawyer or family can verify in seconds.' }
+  { icon: Upload, title: 'Upload documents', text: 'Add photos or PDFs. We list the papers your kind of property needs, and where to get each one.' },
+  { icon: ScanSearch, title: 'Automatic checks', text: 'We read your papers in English, Kannada or Hindi and compare names, survey numbers, dates and prices.' },
+  { icon: UserCheck, title: 'A person checks', text: 'An officer looks up official records such as Kaveri and Bhoomi, notes what they found, and makes the decision.' },
+  { icon: BadgeCheck, title: 'Get your certificate', text: 'Download a full report, and a certificate anyone can check by scanning its QR code.' }
 ];
 
 const FEATURES = [
-  { icon: Copy, title: 'Double-sale detection', text: 'Flags a survey number that is already sold or has another open application.' },
-  { icon: FileWarning, title: 'Tamper hints', text: 'Spots edited PDFs, re-used files and suspicious document metadata.' },
-  { icon: Fingerprint, title: 'Smart name matching', text: '“Ramesh K.” vs “Ramesh Kumar” — we catch real mismatches without false alarms.' },
-  { icon: KeyRound, title: 'Seller consent by OTP', text: 'Nothing proceeds until the registered owner confirms the sale with a one-time code.' },
+  { icon: Copy, title: 'Double-sale detection', text: 'Warns you if the same property already has another buyer checking it on PlotProof.' },
+  { icon: FileWarning, title: 'Tamper hints', text: 'Points out PDFs saved from editing software and files used in another application.' },
+  { icon: Fingerprint, title: 'Smart name matching', text: 'Understands that “Ramesh K.” may be “Ramesh Kumar”, and flags names that really differ.' },
+  { icon: KeyRound, title: 'Seller consent by OTP', text: 'Nothing moves until the seller confirms the sale with a code sent to their mobile.' },
   { icon: Scale, title: 'Price sanity check', text: 'Compares the agreed price against the guidance value to surface undervaluation.' },
-  { icon: History, title: 'Complete audit trail', text: 'Every upload, decision and comment is logged with time and person.' }
+  { icon: History, title: 'Records that show tampering', text: 'Uploads, checks and decisions are logged in a chain that shows if an entry is changed.' }
 ];
 
 const FAQ = [
   ['Do I need to know anything legal to use PlotProof?', 'No. Each document comes with a plain-language explanation and a note on where to get it. The app always shows you the single next step to take.'],
-  ['How long does a verification take?', 'Automatic checks finish in under a minute once documents are uploaded. If something needs a human look, an officer usually reviews it within one working day.'],
-  ['Is my data safe?', 'Uploads are fingerprinted (SHA-256) so they can’t be swapped later, accounts are password-protected, officers use two-factor login, and every action is recorded in an audit log.'],
-  ['Does PlotProof register the property for me?', 'No. PlotProof verifies documents before you pay or register. The legal registration still happens at your Sub-Registrar office — we just help you get there with confidence.'],
+  ['How long does a verification take?', 'The automatic check usually takes a few seconds. An officer then compares your papers with official records, which takes longer and depends on the property.'],
+  ['Is my data safe?', 'Files are encrypted, officers log in with two steps, and each time an officer opens a document it is logged. We refuse ID copies that show a full Aadhaar number. You can download or erase your data.'],
+  ['Is PlotProof a government website?', 'No. It is a private, independent service and is not connected to any government system. Our officers look up official records by hand. The sale is registered only at the Sub-Registrar office.'],
+  ['Do I still need a lawyer?', 'Yes. PlotProof helps you find problems early and gives your advocate an organised file. It is not legal advice and does not guarantee the title.'],
   ['What if a document is rejected?', 'You’ll see exactly which document had a problem and why, in simple words. Upload a corrected copy for just that document — you don’t start over.'],
-  ['Can someone check my certificate?', 'Yes. Anyone can scan the QR code or enter the certificate ID on our Verify page to confirm it is genuine.']
+  ['Can someone check my certificate?', 'Yes. Anyone can scan the QR code or enter the certificate ID on our Verify page to see whether it is genuine and still valid. Names are masked there.']
 ];
 
 function HeroVisual() {
   const items = [
     ['Sale deed', 'Names & survey match'],
-    ['Encumbrance (EC)', 'No loans · 12 days old'],
+    ['Encumbrance (EC)', 'Checked · 12 days old'],
     ['Khata / RTC', 'Area 2,400 sq.ft ✓'],
     ['Tax receipt', 'FY 2026–27 paid']
   ];
@@ -46,13 +47,13 @@ function HeroVisual() {
       <div className="card overflow-hidden p-0 shadow-[var(--shadow-lift)] animate-fade-up">
         <div className="flex items-center justify-between border-b border-line bg-subtle/60 px-5 py-3.5">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Verification</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Sample result</div>
             <div className="mono text-ink">APP-2026-001 · SY-452/3A</div>
           </div>
           <span className="badge badge-success"><CheckCircle2 className="h-3.5 w-3.5" /> Approved</span>
         </div>
         <div className="flex items-center gap-5 px-5 py-5">
-          <ScoreRing score={94} size={92} label="confidence" />
+          <ScoreRing score={94} size={92} label="match" />
           <div className="min-w-0">
             <div className="text-[15px] font-semibold text-ink">Green Valley Sector 4, Bengaluru</div>
             <div className="mt-0.5 text-sm text-muted">Arun Kumar Sharma → Anand Verma</div>
@@ -72,7 +73,7 @@ function HeroVisual() {
           ))}
         </div>
       </div>
-      <div className="absolute -bottom-6 -left-4 hidden items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-[var(--shadow-lift)] sm:flex animate-fade-up" style={{ animationDelay: '600ms' }}>
+      <div className="absolute -bottom-14 -left-4 hidden items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-[var(--shadow-lift)] sm:flex animate-fade-up" style={{ animationDelay: '600ms' }}>
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-900 text-white"><QrCode className="h-5 w-5" /></div>
         <div>
           <div className="text-sm font-semibold text-ink">Certificate issued</div>
@@ -99,7 +100,7 @@ export default function LandingPage({ navigate, user }) {
   const [openDoc, setOpenDoc] = useState(null);
   const [certId, setCertId] = useState('');
 
-  const start = () => navigate(user ? '/app/verifications' : '/signup');
+  const start = () => navigate(user ? '/app' : '/signup');
 
   return (
     <div className="overflow-x-clip">
@@ -107,32 +108,32 @@ export default function LandingPage({ navigate, user }) {
       <section className="relative">
         <div className="grid-bg absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]" />
         <div className="container-pp grid items-center gap-14 pt-12 pb-20 sm:pt-16 lg:grid-cols-12 lg:pt-20 lg:pb-28">
-          <div className="lg:col-span-6 animate-fade-up">
+          <div className="min-w-0 lg:col-span-6 animate-fade-up">
             <span className="badge badge-neutral bg-surface py-1.5 pr-3 shadow-sm">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-300"><Sparkles className="h-3 w-3" /></span>
               {t('hero_badge')}
             </span>
             <h1 className="mt-6 font-display text-[42px] leading-[1.05] font-semibold tracking-tight sm:text-6xl">
               {t('hero_title_1')}{' '}
-              <span className="relative whitespace-nowrap text-brand-700 dark:text-brand-400">
+              <span className="text-brand-700 sm:whitespace-nowrap dark:text-brand-400">
                 {t('hero_title_2')}
               </span>
             </h1>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-muted">{t('hero_desc')}</p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <button onClick={start} className="btn btn-lg btn-primary group">
-                {user ? 'Go to my verifications' : t('hero_cta')}
+                {user ? 'Open my dashboard' : t('hero_cta')}
                 <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </button>
               <button onClick={() => navigate('/#how')} className="btn btn-lg btn-secondary">{t('hero_cta_2')}</button>
             </div>
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted">
-              <span className="flex items-center gap-2"><Lock className="h-4 w-4 text-brand-600" /> Encrypted & audited</span>
+              <span className="flex items-center gap-2"><Lock className="h-4 w-4 text-brand-600" /> Encrypted files</span>
               <span className="flex items-center gap-2"><Languages className="h-4 w-4 text-brand-600" /> English · ಕನ್ನಡ · हिन्दी</span>
-              <span className="flex items-center gap-2"><UserCheck className="h-4 w-4 text-brand-600" /> Officer-reviewed</span>
+              <span className="flex items-center gap-2"><UserCheck className="h-4 w-4 text-brand-600" /> Decided by people</span>
             </div>
           </div>
-          <div className="lg:col-span-6 lg:pl-6">
+          <div className="min-w-0 lg:col-span-6 lg:pl-6">
             <HeroVisual />
           </div>
         </div>
@@ -142,10 +143,10 @@ export default function LandingPage({ navigate, user }) {
       <section className="border-y border-line bg-surface">
         <div className="container-pp grid grid-cols-2 divide-line py-8 md:grid-cols-4 md:divide-x">
           {[
-            ['7', 'documents cross-checked'],
-            ['12+', 'fraud signals monitored'],
-            ['< 1 min', 'for automatic checks'],
-            ['QR', 'certificate anyone can verify']
+            ['7', 'core documents compared'],
+            ['8', 'checks on official records by a person'],
+            ['5', 'kinds of property covered'],
+            ['3', 'languages read from documents']
           ].map(([n, l]) => (
             <div key={l} className="px-4 py-3 text-center">
               <div className="font-display text-3xl font-semibold text-ink">{n}</div>
@@ -180,7 +181,7 @@ export default function LandingPage({ navigate, user }) {
         <div className="container-pp grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <div className="lg:sticky lg:top-28">
-              <SectionHead eyebrow="What we check" title="The 7 documents every property buyer needs." text="Not sure what an EC or RTC is? Tap any document to see what it is and where to get it." />
+              <SectionHead eyebrow="What we check" title="The 7 core papers for a property sale." text="Not sure what an EC or RTC is? Tap one to see what it is and where to get it. We add others for farm land, villages and flats." />
               <button onClick={start} className="btn btn-md btn-primary mt-8">
                 Start checking <ArrowRight className="h-4 w-4" />
               </button>
@@ -226,7 +227,7 @@ export default function LandingPage({ navigate, user }) {
       {/* SECURITY */}
       <section id="security" className="scroll-mt-20 py-24">
         <div className="container-pp">
-          <SectionHead eyebrow="Fraud protection" title="Built to catch what people miss." text="Property fraud usually hides in small details. PlotProof checks them every single time." />
+          <SectionHead eyebrow="Fraud protection" title="Built to catch what people miss." text="Property fraud often hides in small details. These checks run on every file." />
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((f) => (
               <div key={f.title} className="card card-hover p-6">
@@ -246,9 +247,9 @@ export default function LandingPage({ navigate, user }) {
         <div className="container-pp">
           <div className="grid gap-5 lg:grid-cols-3">
             {[
-              { icon: Home, title: 'Buyers', text: 'Know the property is clean before you pay a single rupee. Track every step from your phone.', cta: 'Verify a property', to: '/signup' },
-              { icon: Store, title: 'Sellers', text: 'Confirm the sale securely with an OTP and close faster with a buyer who trusts your papers.', cta: 'Create seller account', to: '/signup' },
-              { icon: Landmark, title: 'Banks, lawyers & officers', text: 'Review flagged items, request documents and issue certificates from one calm workspace.', cta: 'Officer log in', to: '/login' }
+              { icon: Home, title: 'Buyers', text: 'Find problems in the papers before you pay. Follow every step from your phone.', cta: 'Verify a property', to: '/signup' },
+              { icon: Store, title: 'Sellers', text: 'Confirm the sale with a code and share your papers once, in one private place.', cta: 'Create seller account', to: '/signup' },
+              { icon: Landmark, title: 'Verification officers', text: 'Review flagged items, record official checks and issue certificates from one calm workspace.', cta: 'Officer log in', to: '/login' }
             ].map((r, i) => (
               <div key={r.title} className={cx('flex flex-col rounded-3xl p-8', i === 2 ? 'bg-brand-900 text-white dark:bg-brand-950 dark:ring-1 dark:ring-brand-800' : 'card')}>
                 <r.icon className={cx('h-7 w-7', i === 2 ? 'text-brand-300' : 'text-brand-600')} />
@@ -275,7 +276,7 @@ export default function LandingPage({ navigate, user }) {
             <div className="max-w-md">
               <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300"><QrCode className="h-5 w-5" /><span className="eyebrow">Verify a certificate</span></div>
               <h3 className="mt-3 font-display text-2xl font-semibold">Received a PlotProof certificate?</h3>
-              <p className="mt-2 text-sm text-muted">Enter its ID to confirm it is genuine. Try <button className="mono text-brand-700 underline decoration-dotted underline-offset-2 dark:text-brand-300" onClick={() => setCertId('CERT-2026-001')}>CERT-2026-001</button>.</p>
+              <p className="mt-2 text-sm text-muted">Enter its ID to see if it is genuine and still valid. Try the sample <button className="mono text-brand-700 underline decoration-dotted underline-offset-2 dark:text-brand-300" onClick={() => setCertId('CERT-2026-001')}>CERT-2026-001</button>.</p>
             </div>
             <form
               className="flex w-full max-w-md gap-2"

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LayoutDashboard, FileCheck2, MapPinned, Calculator, ClipboardCheck, BarChart3, LifeBuoy } from 'lucide-react';
+import { LayoutDashboard, FileCheck2, MapPinned, Calculator, ClipboardCheck, BarChart3, LifeBuoy, UserCog } from 'lucide-react';
 import { api } from '../../lib/api';
 import { matchPath } from '../../lib/router';
 import { cx } from '../ui';
@@ -8,12 +8,13 @@ import Overview from './Overview';
 import Verifications from './Verifications';
 import Properties from './Properties';
 import ReviewQueue from './ReviewQueue';
+import Account from './Account';
 import StampDutyCalculator from '../StampDutyCalculator';
 import { PageHeader, Spinner } from '../ui';
 
 const Insights = lazy(() => import('./Insights'));
 
-export default function Portal({ path, navigate, user }) {
+export default function Portal({ path, navigate, user, onUser }) {
   const { t } = useTranslation();
   const isOfficer = user.role === 'officer';
   const [apps, setApps] = useState(null);
@@ -33,22 +34,25 @@ export default function Portal({ path, navigate, user }) {
     }
   }, []);
 
+  const refreshLands = useCallback(() => api('/lands').then(setLands).catch(() => {}), []);
+
   useEffect(() => {
     refresh();
-    api('/lands').then(setLands).catch(() => {});
-  }, [refresh]);
+    refreshLands();
+  }, [refresh, refreshLands, user.phoneVerified]);
 
   const nav = [
     { to: '/app', label: t('portal_overview'), icon: LayoutDashboard, exact: true },
-    { to: '/app/verifications', label: t('portal_applications'), icon: FileCheck2 },
+    ...(isOfficer ? [] : [{ to: '/app/verifications', label: t('portal_applications'), icon: FileCheck2 }]),
     ...(isOfficer
       ? [
-          { to: '/app/review', label: t('portal_officer'), icon: ClipboardCheck, badge: apps?.filter((a) => a.decision === 'Needs Review' || a.decision === 'Pending').length },
+          { to: '/app/review', label: t('portal_officer'), icon: ClipboardCheck, badge: apps?.filter((a) => a.decision === 'Needs Review').length },
           { to: '/app/insights', label: t('portal_insights'), icon: BarChart3 }
         ]
       : []),
-    { to: '/app/properties', label: t('portal_properties'), icon: MapPinned },
-    { to: '/app/calculator', label: t('portal_calculator'), icon: Calculator }
+    ...(user.role === 'seller' ? [] : [{ to: '/app/properties', label: t('portal_properties'), icon: MapPinned }]),
+    { to: '/app/calculator', label: t('portal_calculator'), icon: Calculator },
+    { to: '/app/account', label: t('portal_account'), icon: UserCog }
   ];
 
   const isActive = (item) => (item.exact ? path === item.to : path === item.to || path.startsWith(`${item.to}/`));
@@ -59,8 +63,9 @@ export default function Portal({ path, navigate, user }) {
   let content;
   if (path === '/app') content = <Overview user={user} apps={apps} navigate={navigate} loadError={loadError} />;
   else if (path === '/app/verifications' || verif)
-    content = <Verifications user={user} apps={apps} lands={lands} refresh={refresh} navigate={navigate} selectedId={verif?.id} loadError={loadError} />;
-  else if (path === '/app/properties') content = <Properties lands={lands} navigate={navigate} />;
+    content = <Verifications user={user} apps={apps} lands={lands} refresh={refresh} refreshLands={refreshLands} navigate={navigate} selectedId={verif?.id} loadError={loadError} />;
+  else if (path === '/app/properties') content = <Properties lands={lands} navigate={navigate} user={user} />;
+  else if (path === '/app/account') content = <Account user={user} onUser={onUser} navigate={navigate} />;
   else if (path === '/app/calculator')
     content = (
       <>
@@ -98,7 +103,8 @@ export default function Portal({ path, navigate, user }) {
           <div className="mt-6 rounded-2xl border border-line bg-subtle/60 p-4">
             <LifeBuoy className="h-5 w-5 text-brand-600" />
             <div className="mt-2 text-sm font-semibold text-ink">Need help?</div>
-            <p className="mt-1 text-xs leading-relaxed text-muted">Each screen tells you the next step. Stuck on a document? Open it to see where to get it.</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">Open any document to see where to get it, or write to us.</p>
+            <button onClick={() => navigate('/grievance')} className="mt-2 text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">Contact us</button>
           </div>
         </nav>
       </aside>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldX, Search, ArrowLeft, Copy } from 'lucide-react';
 import { api } from '../lib/api';
-import { formatDate, inr } from '../lib/format';
+import { formatDate } from '../lib/format';
 import { Button, Logo, Skeleton, useToast } from './ui';
 
 export default function CertificateVerifyPage({ certId, navigate }) {
@@ -28,6 +28,7 @@ export default function CertificateVerifyPage({ certId, navigate }) {
   };
 
   const cert = state.result?.valid ? state.result.certificate : null;
+  const revoked = state.result?.revoked ? state.result.certificate : null;
 
   return (
     <div className="relative">
@@ -35,8 +36,8 @@ export default function CertificateVerifyPage({ certId, navigate }) {
       <div className="mx-auto max-w-2xl px-5 py-14 sm:py-20">
         <button onClick={() => navigate('/')} className="mb-8 inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"><ArrowLeft className="h-4 w-4" /> Home</button>
         <div className="eyebrow">Certificate check</div>
-        <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">Is this certificate genuine?</h1>
-        <p className="mt-3 text-muted">Enter the certificate ID printed on the document, or scan its QR code.</p>
+        <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">Check a PlotProof certificate</h1>
+        <p className="mt-3 text-muted">Enter the ID printed on it, or scan its QR code.</p>
 
         <form onSubmit={submit} className="mt-8 flex gap-2">
           <div className="relative flex-1">
@@ -54,8 +55,8 @@ export default function CertificateVerifyPage({ certId, navigate }) {
               <div className="flex items-center gap-4 bg-brand-900 px-6 py-5 text-white dark:bg-brand-950">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-500/25"><ShieldCheck className="h-7 w-7 text-brand-200" /></div>
                 <div>
-                  <div className="text-lg font-semibold">Genuine certificate</div>
-                  <div className="text-sm text-brand-100/80">Issued by PlotProof and matches our records.</div>
+                  <div className="text-lg font-semibold">{cert.sample ? 'Sample certificate' : 'Genuine and still valid'}</div>
+                  <div className="text-sm text-brand-100/80">{cert.sample ? 'Made for demonstration. It does not describe a real property.' : 'Issued by PlotProof. Its digital signature matches.'}</div>
                 </div>
               </div>
               <div className="p-6 sm:p-8">
@@ -67,11 +68,8 @@ export default function CertificateVerifyPage({ certId, navigate }) {
                   {[
                     ['Survey number', cert.survey_number, true],
                     ['Issued on', formatDate(cert.issued_at)],
-                    ['Seller (previous owner)', cert.seller_name],
-                    ['Buyer (new owner)', cert.buyer_name],
-                    ['Agreed price', inr(cert.agreed_price_inr)],
-                    ['Estimated stamp duty', inr(cert.stamp_duty_inr)],
-                    ['Application', cert.application_id, true]
+                    ['Seller', cert.seller_name],
+                    ['Buyer', cert.buyer_name]
                   ].map(([k, v, mono]) => (
                     <div key={k}>
                       <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{k}</dt>
@@ -83,18 +81,28 @@ export default function CertificateVerifyPage({ certId, navigate }) {
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">Fingerprint {cert.cert_hash}</span>
                   <button onClick={() => { navigator.clipboard?.writeText(window.location.href); toast.success('Link copied'); }} className="flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-brand-300"><Copy className="h-3.5 w-3.5" /> Copy link</button>
                 </div>
-                <p className="mt-5 text-xs leading-relaxed text-muted">This certificate confirms PlotProof verified the property documents. It is not a registered sale deed — ownership is transferred by registration at the Sub-Registrar office.</p>
+                <p className="mt-5 text-xs leading-relaxed text-muted">Names are hidden to protect privacy. Compare the first letters, the survey number and the date with the paper copy. PlotProof is not a government body, and this certificate is not proof of ownership. Ownership changes only when the deed is registered at the Sub-Registrar office.</p>
               </div>
             </div>
           )}
 
-          {!state.loading && (state.error === 'not-found' || state.result?.valid === false) && (
+          {revoked && (
+            <div className="flex items-start gap-4 rounded-3xl border border-rose-200 bg-rose-50 p-6 dark:border-rose-900 dark:bg-rose-950/30">
+              <ShieldX className="h-8 w-8 shrink-0 text-rose-600" />
+              <div>
+                <div className="text-lg font-semibold text-rose-900 dark:text-rose-200">This certificate is no longer valid</div>
+                <p className="mt-1 text-sm text-rose-900/80 dark:text-rose-200/80">PlotProof cancelled {revoked.cert_id} on {formatDate(revoked.revoked_at)}. Do not rely on it.</p>
+              </div>
+            </div>
+          )}
+
+          {!state.loading && (state.error === 'not-found' || (state.result?.valid === false && !revoked)) && (
             <div className="flex items-start gap-4 rounded-3xl border border-rose-200 bg-rose-50 p-6 animate-scale-in dark:border-rose-900 dark:bg-rose-950/30">
               <ShieldX className="h-8 w-8 shrink-0 text-rose-600" />
               <div>
                 <div className="text-lg font-semibold text-rose-900 dark:text-rose-200">We couldn’t find this certificate</div>
                 <p className="mt-1 text-sm text-rose-900/80 dark:text-rose-200/80">
-                  “{certId}” does not match any certificate we issued. Check the ID for typos. If it still fails, the document may not be genuine — do not proceed with payment until you confirm with the seller.
+                  “{certId}” does not match any certificate we issued. Check the ID for typos. If it still fails, the document may not be genuine. Do not pay until you have checked with PlotProof.
                 </p>
               </div>
             </div>
