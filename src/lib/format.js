@@ -46,3 +46,14 @@ export function initials(name = '') {
     .map((p) => p[0]?.toUpperCase())
     .join('');
 }
+
+export function parseCoordinates(coordStr) {
+  if (!coordStr) return null;
+  const nums = String(coordStr).match(/([0-9]+(?:\.[0-9]+)?)/g);
+  if (!nums || nums.length < 2) return null;
+  let lat = parseFloat(nums[0]);
+  let lng = parseFloat(nums[1]);
+  if (/S/i.test(coordStr)) lat = -lat;
+  if (/W/i.test(coordStr)) lng = -lng;
+  return [lat, lng];
+}

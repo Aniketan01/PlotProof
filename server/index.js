@@ -15,6 +15,7 @@ import { runOcrOnFile } from './services/ocrService.js';
 import { extractFieldsFromText } from './services/dataExtractor.js';
 import { evaluateApplicationVerification } from './services/verificationEngine.js';
 import { validateFileUpload, computeSha256, extractPdfMetadataHints } from './services/fileValidator.js';
+import { classifyDocument } from './services/docClassifier.js';
 import { sendStatusNotification } from './services/notificationService.js';
 import { logAudit, queryAuditLogs } from './services/auditService.js';
 import { calculateKarnatakaStampDuty } from './services/stampDuty.js';
@@ -362,6 +363,11 @@ export function createApp(dbPath) {
 
       const ocr = await runOcrOnFile(req.file.path, lang);
       const extracted = extractFieldsFromText(ocr.text);
+      const classification = classifyDocument(ocr.text, req.file.originalname, docType);
+      const hints = [...pdfInfo.hints];
+      if (!classification.matchesRequestedSlot && classification.warning) {
+        hints.push(classification.warning);
+      }
 
       // Replace existing doc of same type for this application
       db.prepare('DELETE FROM application_documents WHERE application_id = ? AND doc_type = ?').run(appId, docType);
@@ -376,7 +382,7 @@ export function createApp(dbPath) {
         appId, docType, req.file.originalname, req.file.path, req.file.mimetype,
         req.file.size, sha256Hash, ocr.lang, ocr.text,
         JSON.stringify(extracted), JSON.stringify(quality),
-        JSON.stringify(pdfInfo.metadata), JSON.stringify(pdfInfo.hints),
+        JSON.stringify(pdfInfo.metadata), JSON.stringify(hints),
         duplicateHashFlag, ocr.confidence
       );
 
@@ -386,7 +392,8 @@ export function createApp(dbPath) {
         sha256_hash: sha256Hash,
         duplicate_hash_flag: duplicateHashFlag,
         pdf_metadata: pdfInfo.metadata,
-        tamper_hints: pdfInfo.hints,
+        tamper_hints: hints,
+        classification,
         quality,
         ocr,
         extracted

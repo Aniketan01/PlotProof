@@ -127,9 +127,9 @@ export default function LandingPage({ navigate, user }) {
               <button onClick={() => navigate('/#how')} className="btn btn-lg btn-secondary">{t('hero_cta_2')}</button>
             </div>
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted">
-              <span className="flex items-center gap-2"><Lock className="h-4 w-4 text-brand-600" /> Encrypted & audited</span>
-              <span className="flex items-center gap-2"><Languages className="h-4 w-4 text-brand-600" /> English · ಕನ್ನಡ · हिन्दी</span>
-              <span className="flex items-center gap-2"><UserCheck className="h-4 w-4 text-brand-600" /> Officer-reviewed</span>
+              <span className="flex items-center gap-2"><Lock className="h-4 w-4 text-brand-600" /> {t('hero_chip_1')}</span>
+              <span className="flex items-center gap-2"><Languages className="h-4 w-4 text-brand-600" /> {t('hero_chip_2')}</span>
+              <span className="flex items-center gap-2"><UserCheck className="h-4 w-4 text-brand-600" /> {t('hero_chip_3')}</span>
             </div>
           </div>
           <div className="lg:col-span-6 lg:pl-6">
@@ -142,10 +142,10 @@ export default function LandingPage({ navigate, user }) {
       <section className="border-y border-line bg-surface">
         <div className="container-pp grid grid-cols-2 divide-line py-8 md:grid-cols-4 md:divide-x">
           {[
-            ['7', 'documents cross-checked'],
-            ['12+', 'fraud signals monitored'],
-            ['< 1 min', 'for automatic checks'],
-            ['QR', 'certificate anyone can verify']
+            ['7', t('stat_1')],
+            ['12+', t('stat_2')],
+            ['< 1 min', t('stat_3')],
+            ['QR', t('stat_4')]
           ].map(([n, l]) => (
             <div key={l} className="px-4 py-3 text-center">
               <div className="font-display text-3xl font-semibold text-ink">{n}</div>
@@ -158,10 +158,15 @@ export default function LandingPage({ navigate, user }) {
       {/* HOW IT WORKS */}
       <section id="how" className="scroll-mt-20 py-24">
         <div className="container-pp">
-          <SectionHead center eyebrow="How it works" title="Four simple steps. No paperwork confusion." text="PlotProof always shows you the one thing to do next — so first-time buyers never feel lost." />
+          <SectionHead center eyebrow={t('how_eyebrow')} title={t('how_title')} text={t('how_text')} />
           <div className="relative mt-16 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             <div className="absolute top-7 right-[12%] left-[12%] hidden h-px bg-gradient-to-r from-transparent via-line-strong to-transparent lg:block" />
-            {STEPS.map((s, i) => (
+            {[
+              { icon: Upload, title: t('step_1_title'), text: t('step_1_text') },
+              { icon: ScanSearch, title: t('step_2_title'), text: t('step_2_text') },
+              { icon: UserCheck, title: t('step_3_title'), text: t('step_3_text') },
+              { icon: BadgeCheck, title: t('step_4_title'), text: t('step_4_text') }
+            ].map((s, i) => (
               <div key={s.title} className="relative text-center">
                 <div className="relative mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-surface text-brand-700 shadow-[var(--shadow-soft)] dark:text-brand-300">
                   <s.icon className="h-6 w-6" />
@@ -180,9 +185,9 @@ export default function LandingPage({ navigate, user }) {
         <div className="container-pp grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <div className="lg:sticky lg:top-28">
-              <SectionHead eyebrow="What we check" title="The 7 documents every property buyer needs." text="Not sure what an EC or RTC is? Tap any document to see what it is and where to get it." />
+              <SectionHead eyebrow={t('docs_eyebrow')} title={t('docs_title')} text={t('docs_text')} />
               <button onClick={start} className="btn btn-md btn-primary mt-8">
-                Start checking <ArrowRight className="h-4 w-4" />
+                {t('docs_cta')} <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -207,11 +212,11 @@ export default function LandingPage({ navigate, user }) {
                   {open && (
                     <div className="grid gap-4 px-5 pb-5 pl-[84px] text-sm sm:grid-cols-2 animate-fade-in">
                       <div>
-                        <div className="text-xs font-semibold uppercase tracking-wider text-ink">What it is</div>
+                        <div className="text-xs font-semibold uppercase tracking-wider text-ink">{t('docs_what')}</div>
                         <p className="mt-1 leading-relaxed text-muted">{d.what}</p>
                       </div>
                       <div>
-                        <div className="text-xs font-semibold uppercase tracking-wider text-ink">Where to get it</div>
+                        <div className="text-xs font-semibold uppercase tracking-wider text-ink">{t('docs_where')}</div>
                         <p className="mt-1 leading-relaxed text-muted">{d.where}</p>
                       </div>
                     </div>
@@ -226,9 +231,16 @@ export default function LandingPage({ navigate, user }) {
       {/* SECURITY */}
       <section id="security" className="scroll-mt-20 py-24">
         <div className="container-pp">
-          <SectionHead eyebrow="Fraud protection" title="Built to catch what people miss." text="Property fraud usually hides in small details. PlotProof checks them every single time." />
+          <SectionHead eyebrow={t('sec_eyebrow')} title={t('sec_title')} text={t('sec_text')} />
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f) => (
+            {[
+              { icon: Copy, title: t('feat_1_title'), text: t('feat_1_text') },
+              { icon: FileWarning, title: t('feat_2_title'), text: t('feat_2_text') },
+              { icon: Fingerprint, title: t('feat_3_title'), text: t('feat_3_text') },
+              { icon: KeyRound, title: t('feat_4_title'), text: t('feat_4_text') },
+              { icon: Scale, title: t('feat_5_title'), text: t('feat_5_text') },
+              { icon: History, title: t('feat_6_title'), text: t('feat_6_text') }
+            ].map((f) => (
               <div key={f.title} className="card card-hover p-6">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">
                   <f.icon className="h-5 w-5" />
@@ -246,16 +258,16 @@ export default function LandingPage({ navigate, user }) {
         <div className="container-pp">
           <div className="grid gap-5 lg:grid-cols-3">
             {[
-              { icon: Home, title: 'Buyers', text: 'Know the property is clean before you pay a single rupee. Track every step from your phone.', cta: 'Verify a property', to: '/signup' },
-              { icon: Store, title: 'Sellers', text: 'Confirm the sale securely with an OTP and close faster with a buyer who trusts your papers.', cta: 'Create seller account', to: '/signup' },
-              { icon: Landmark, title: 'Banks, lawyers & officers', text: 'Review flagged items, request documents and issue certificates from one calm workspace.', cta: 'Officer log in', to: '/login' }
+              { icon: Home, title: t('role_1_title'), text: t('role_1_text'), cta: t('role_1_cta'), to: '/signup' },
+              { icon: Store, title: t('role_2_title'), text: t('role_2_text'), cta: t('role_2_cta'), to: '/signup' },
+              { icon: Landmark, title: t('role_3_title'), text: t('role_3_text'), cta: t('role_3_cta'), to: '/login' }
             ].map((r, i) => (
               <div key={r.title} className={cx('flex flex-col rounded-3xl p-8', i === 2 ? 'bg-brand-900 text-white dark:bg-brand-950 dark:ring-1 dark:ring-brand-800' : 'card')}>
                 <r.icon className={cx('h-7 w-7', i === 2 ? 'text-brand-300' : 'text-brand-600')} />
                 <h3 className={cx('mt-5 font-display text-2xl font-semibold', i === 2 && 'text-white')}>{r.title}</h3>
                 <p className={cx('mt-2 flex-1 text-sm leading-relaxed', i === 2 ? 'text-brand-100/80' : 'text-muted')}>{r.text}</p>
                 <button onClick={() => navigate(user ? '/app' : r.to)} className={cx('mt-7 inline-flex items-center gap-1.5 text-sm font-semibold', i === 2 ? 'text-white' : 'text-brand-700 dark:text-brand-300')}>
-                  {user ? 'Open dashboard' : r.cta} <ArrowRight className="h-4 w-4" />
+                  {user ? t('dashboard') : r.cta} <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             ))}
@@ -266,16 +278,16 @@ export default function LandingPage({ navigate, user }) {
       {/* TOOLS: CERT VERIFY + CALCULATOR */}
       <section id="calculator" className="scroll-mt-20 border-y border-line bg-surface py-24">
         <div className="container-pp">
-          <SectionHead eyebrow="Free tools" title="Estimate your stamp duty in seconds." text="Know the cost of registration before you commit. No sign-up needed." />
+          <SectionHead eyebrow={t('calc_eyebrow')} title={t('calc_title')} text={t('calc_text')} />
           <div className="mt-12">
             <StampDutyCalculator />
           </div>
 
           <div className="mt-16 flex flex-col items-start gap-6 rounded-3xl border border-line bg-canvas p-8 sm:p-10 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-md">
-              <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300"><QrCode className="h-5 w-5" /><span className="eyebrow">Verify a certificate</span></div>
-              <h3 className="mt-3 font-display text-2xl font-semibold">Received a PlotProof certificate?</h3>
-              <p className="mt-2 text-sm text-muted">Enter its ID to confirm it is genuine. Try <button className="mono text-brand-700 underline decoration-dotted underline-offset-2 dark:text-brand-300" onClick={() => setCertId('CERT-2026-001')}>CERT-2026-001</button>.</p>
+              <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300"><QrCode className="h-5 w-5" /><span className="eyebrow">{t('verify_eyebrow')}</span></div>
+              <h3 className="mt-3 font-display text-2xl font-semibold">{t('verify_title')}</h3>
+              <p className="mt-2 text-sm text-muted">{t('verify_text')} <button className="mono text-brand-700 underline decoration-dotted underline-offset-2 dark:text-brand-300" onClick={() => setCertId('CERT-2026-001')}>CERT-2026-001</button></p>
             </div>
             <form
               className="flex w-full max-w-md gap-2"
@@ -286,9 +298,9 @@ export default function LandingPage({ navigate, user }) {
             >
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
-                <input className="input pl-10 font-mono uppercase" placeholder="CERT-2026-001" value={certId} onChange={(e) => setCertId(e.target.value)} aria-label="Certificate ID" />
+                <input id="cert-verify-id" name="cert-verify-id" className="input pl-10 font-mono uppercase" placeholder="CERT-2026-001" value={certId} onChange={(e) => setCertId(e.target.value)} aria-label="Certificate ID" />
               </div>
-              <button className="btn btn-md btn-dark" type="submit">Verify</button>
+              <button className="btn btn-md btn-dark" type="submit">{t('verify_btn')}</button>
             </form>
           </div>
         </div>
@@ -298,18 +310,22 @@ export default function LandingPage({ navigate, user }) {
       <section id="faq" className="scroll-mt-20 py-24">
         <div className="container-pp grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <SectionHead eyebrow="FAQ" title="Questions first-time buyers ask." />
+            <SectionHead eyebrow={t('faq_eyebrow')} title={t('faq_title')} />
           </div>
           <div className="divide-y divide-line rounded-2xl border border-line bg-surface lg:col-span-8">
-            {FAQ.map(([q, a], i) => (
-              <div key={q}>
-                <button onClick={() => setOpenFaq(openFaq === i ? -1 : i)} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left" aria-expanded={openFaq === i}>
-                  <span className="text-[15px] font-semibold text-ink">{q}</span>
-                  <ChevronDown className={cx('h-5 w-5 shrink-0 text-muted transition', openFaq === i && 'rotate-180')} />
-                </button>
-                {openFaq === i && <p className="-mt-1 px-6 pb-6 text-sm leading-relaxed text-muted animate-fade-in">{a}</p>}
-              </div>
-            ))}
+            {[1, 2, 3, 4, 5, 6].map((n, i) => {
+              const q = t(`faq_${n}_q`);
+              const a = t(`faq_${n}_a`);
+              return (
+                <div key={n}>
+                  <button onClick={() => setOpenFaq(openFaq === i ? -1 : i)} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left" aria-expanded={openFaq === i}>
+                    <span className="text-[15px] font-semibold text-ink">{q}</span>
+                    <ChevronDown className={cx('h-5 w-5 shrink-0 text-muted transition', openFaq === i && 'rotate-180')} />
+                  </button>
+                  {openFaq === i && <p className="-mt-1 px-6 pb-6 text-sm leading-relaxed text-muted animate-fade-in">{a}</p>}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>

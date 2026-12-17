@@ -6,8 +6,7 @@ import { initials } from '../lib/format';
 
 const LANGS = [
   { code: 'en', label: 'English', short: 'EN' },
-  { code: 'kn', label: 'ಕನ್ನಡ', short: 'ಕ' },
-  { code: 'hi', label: 'हिन्दी', short: 'हि' }
+  { code: 'kn', label: 'ಕನ್ನಡ', short: 'ಕ' }
 ];
 
 const ROLE_LABEL = { buyer: 'Buyer', seller: 'Seller', officer: 'Officer' };

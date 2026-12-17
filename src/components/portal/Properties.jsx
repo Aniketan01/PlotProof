@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Search, MapPin, Ruler, User, ArrowRight, CheckCircle2, History } from 'lucide-react';
+import { Search, MapPin, Ruler, User, ArrowRight, CheckCircle2, History, Map as MapIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { formatDate, inrShort } from '../../lib/format';
 import { Badge, PageHeader, Skeleton, Tabs, cx } from '../ui';
+import ParcelMap from '../ParcelMap';
 
 const STATUS_TONE = { Verified: 'success', 'Transfer Pending': 'warning', Transferred: 'neutral' };
 
@@ -30,14 +31,14 @@ export default function Properties({ lands, navigate }) {
       />
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs value={view} onChange={setView} tabs={[{ value: 'properties', label: 'Properties', count: lands.length }, { value: 'history', label: 'Ownership history', icon: History }]} />
-        {view === 'properties' && (
+        <Tabs value={view} onChange={setView} tabs={[{ value: 'properties', label: 'Properties', count: lands.length }, { value: 'map', label: 'Map & boundaries', icon: MapIcon }, { value: 'history', label: 'Ownership history', icon: History }]} />
+        {view !== 'history' && (
           <div className="flex gap-2">
             <div className="relative flex-1 sm:w-72">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input className="input h-10 pl-10" placeholder="Search survey no., area, owner" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input id="properties-search" name="properties-search" aria-label="Search properties" className="input h-10 pl-10" placeholder="Search survey no., area, owner" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <select className="input h-10 w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
+            <select id="properties-status" name="properties-status" className="input h-10 w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
               <option value="all">All</option>
               <option value="Verified">Verified</option>
               <option value="Transfer Pending">Sale pending</option>
@@ -47,7 +48,9 @@ export default function Properties({ lands, navigate }) {
         )}
       </div>
 
-      {view === 'properties' ? (
+      {view === 'map' ? (
+        <ParcelMap lands={filtered} />
+      ) : view === 'properties' ? (
         lands.length === 0 ? (
           <div className="grid gap-4 md:grid-cols-2"><Skeleton className="h-56" /><Skeleton className="h-56" /></div>
         ) : (

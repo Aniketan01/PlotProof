@@ -9,6 +9,7 @@ import Verifications from './Verifications';
 import Properties from './Properties';
 import ReviewQueue from './ReviewQueue';
 import StampDutyCalculator from '../StampDutyCalculator';
+import ChatbotWidget from '../ChatbotWidget';
 import { PageHeader, Spinner } from '../ui';
 
 const Insights = lazy(() => import('./Insights'));
@@ -121,6 +122,7 @@ export default function Portal({ path, navigate, user }) {
       <div className="min-w-0 px-4 py-8 sm:px-8 lg:py-10">
         <div className="mx-auto max-w-6xl animate-fade-in" key={path.split('/').slice(0, 3).join('/')}>{content}</div>
       </div>
+      <ChatbotWidget apps={apps || []} />
     </div>
   );
 }

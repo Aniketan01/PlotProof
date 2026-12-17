@@ -53,7 +53,7 @@ export default function StampDutyCalculator({ compact = false }) {
         <Field label="Agreed sale price" hint={price ? `${inrShort(price)} — type the full amount in rupees` : 'Type the full amount in rupees'}>
           <div className="relative">
             <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-semibold text-muted">₹</span>
-            <input className="input pl-8" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+            <input id="duty-price" name="duty-price" aria-label="Agreed sale price" className="input pl-8" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {PRESETS.map((p) => (
@@ -65,10 +65,10 @@ export default function StampDutyCalculator({ compact = false }) {
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Plot area" hint="In square feet">
-            <input className="input" inputMode="numeric" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, ''))} />
+            <input id="duty-area" name="duty-area" aria-label="Plot area in square feet" className="input" inputMode="numeric" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, ''))} />
           </Field>
           <Field label="Guidance rate" hint="₹ per sq.ft for the area">
-            <input className="input" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value.replace(/\D/g, ''))} />
+            <input id="duty-rate" name="duty-rate" aria-label="Guidance rate per sq ft" className="input" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value.replace(/\D/g, ''))} />
           </Field>
         </div>
         <p className="flex items-start gap-2 text-xs leading-relaxed text-muted">
